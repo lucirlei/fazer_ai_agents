@@ -31,7 +31,7 @@ const { ToastProvider } = await import("@/client/components/Toast");
 afterEach(() => cleanup());
 
 test("signing up asks the password manager for a new password in both boxes", () => {
-  render(
+  const { container } = render(
     withI18n(
       <ToastProvider>
         <MemoryRouter initialEntries={["/signup"]}>
@@ -42,7 +42,7 @@ test("signing up asks the password manager for a new password in both boxes", ()
       </ToastProvider>,
     ),
   );
-  const boxes = [...document.querySelectorAll("input[type=password]")].map(
+  const boxes = [...container.querySelectorAll("input[type=password]")].map(
     (el) => `${el.id}:${el.getAttribute("autocomplete")}`,
   );
   expect(boxes).toEqual([

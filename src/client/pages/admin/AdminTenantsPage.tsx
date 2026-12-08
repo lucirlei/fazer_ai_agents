@@ -1,14 +1,13 @@
 import { Users } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, Navigate } from "react-router";
+import { Link, Navigate, useSearchParams } from "react-router";
 import { Badge, Card, ProGate, Skeleton } from "@/client/components";
-import { useAuth } from "@/client/contexts/AuthContext";
+import { useAuth, useMultiTenantEnabled } from "@/client/contexts/AuthContext";
 import { api } from "@/client/lib/api";
 import { formatDate } from "@/client/lib/utils";
+import { CreateTenantModal } from "./CreateTenantModal";
 
-// Single-tenant Tenants tab: lists the tenant created at /setup, read-only, with an upgrade gate
-// where multi-tenant management would be. Creating and managing multiple tenants requires Pro.
 type TenantsData = Awaited<
   ReturnType<typeof api.api.admin.tenants.get>
 >["data"];
@@ -19,6 +18,8 @@ const TENANT_SKELETON_KEYS = ["tenant-0", "tenant-1", "tenant-2"];
 export function AdminTenantsPage() {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const multiTenantEnabled = useMultiTenantEnabled();
+  const [params, setParams] = useSearchParams();
   const [tenants, setTenants] = useState<TenantRow[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -33,8 +34,8 @@ export function AdminTenantsPage() {
   }, []);
 
   useEffect(() => {
-    void fetchTenants();
-  }, [fetchTenants]);
+    if (user?.role === "SUPER_ADMIN") void fetchTenants();
+  }, [fetchTenants, user?.role]);
 
   // The Tenants tab is fleet-level; a tenant admin has no business here.
   if (user && user.role !== "SUPER_ADMIN") {
@@ -44,10 +45,27 @@ export function AdminTenantsPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-end">
-        <ProGate
-          feature="multiTenant"
-          triggerLabel={t("admin.createTenant", "Create tenant")}
-        />
+        {multiTenantEnabled ? (
+          <CreateTenantModal
+            openFromLink={params.get("create") === "1"}
+            clearLink={() =>
+              setParams(
+                (current) => {
+                  const next = new URLSearchParams(current);
+                  next.delete("create");
+                  return next;
+                },
+                { replace: true },
+              )
+            }
+            onCreated={fetchTenants}
+          />
+        ) : (
+          <ProGate
+            feature="multiTenant"
+            triggerLabel={t("admin.createTenant", "Create tenant")}
+          />
+        )}
       </div>
 
       <Card>

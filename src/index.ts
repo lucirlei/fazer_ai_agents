@@ -12,8 +12,12 @@ import {
   startCheckpointRetention,
   stopCheckpointRetention,
 } from "@/graph/checkpoint-retention";
+import { getCheckpointer } from "@/graph/checkpointer";
 import { assertConnectionBudget } from "@/lib/db-budget";
-import { checkRuntimeRoleAtBoot } from "@/lib/db-guard";
+import {
+  assertRuntimeRoleIsNotSuperuser,
+  checkRuntimeRoleAtBoot,
+} from "@/lib/db-guard";
 import { checkSessionZoneAtBoot } from "@/lib/db-session-zone";
 import { releaseProcessLease, startProcessLease } from "@/lib/process-lease";
 import { installShutdownHandlers } from "@/lib/shutdown";
@@ -125,6 +129,11 @@ for (const { line, checked } of await assertConnectionBudget()) {
 if (config.env !== "production")
   await app.handle(new Request("http://localhost/api/docs/json"));
 
+if (config.multiTenantEnabled) {
+  await assertRuntimeRoleIsNotSuperuser(undefined, { allow: false });
+  await getCheckpointer();
+}
+
 let port = config.port;
 
 // NOTE: Everything that needs the bound server runs in the listen callback,
@@ -161,7 +170,7 @@ for (let attempt = 0; attempt < MAX_PORT_ATTEMPTS; attempt++) {
 
 // NOTE: Fail fast if the runtime DB connection cannot uphold isolation; an outage only warns
 // (src/lib/db-guard.ts, checkRuntimeRoleAtBoot).
-await checkRuntimeRoleAtBoot();
+if (!config.multiTenantEnabled) await checkRuntimeRoleAtBoot();
 
 // NOTE: Fail fast if any pool's session is not in UTC, which shifts every `now()` against a
 // timestamp column; an outage only warns (src/lib/db-session-zone.ts).

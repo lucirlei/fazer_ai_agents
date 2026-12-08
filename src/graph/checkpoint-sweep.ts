@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import { runInDbScope } from "@/lib/db-scope";
+import { enterCheckpointMaintenance } from "./checkpoint-tenancy";
 
 // Deleting the checkpoints of what a teardown removes, by thread id prefix (`tenant:instance:` for an
 // account, `tenant:` for a tenant): the `langgraph` tables carry no tenant and no foreign key, so no
@@ -116,6 +117,7 @@ async function inTransaction<T>(
   };
   try {
     await client.query("BEGIN");
+    await enterCheckpointMaintenance(pool, client);
     // NOTE: every statement on these tables has a path through the primary key, and a scan per probe
     // of the walk grows with the square of the table. Statistics taken while a table was small (then
     // loaded at once by a restore or an import) make the planner pick that scan, so the transaction

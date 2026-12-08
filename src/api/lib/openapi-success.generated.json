@@ -13861,6 +13861,9 @@
           "mcpStdioEnabled": {
             "type": "boolean"
           },
+          "multiTenantEnabled": {
+            "type": "boolean"
+          },
           "passkeysEnabled": {
             "type": "boolean"
           },
@@ -14034,6 +14037,7 @@
         "required": [
           "defaultTenantId",
           "mcpStdioEnabled",
+          "multiTenantEnabled",
           "passkeysEnabled",
           "providers",
           "setupRequired",
@@ -26745,6 +26749,11 @@
                 "type": "string"
               },
               "role": {
+                "enum": [
+                  "AGENT",
+                  "SUPER_ADMIN",
+                  "TENANT_ADMIN"
+                ],
                 "type": "string"
               }
             },

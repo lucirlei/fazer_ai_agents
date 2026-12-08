@@ -61,6 +61,7 @@ interface AuthContextType {
   setupRequired: boolean;
   setupTokenRequired: boolean;
   signupEnabled: boolean;
+  multiTenantEnabled?: boolean;
   // Whether passkey sign-in is on (PASSKEYS_ENABLED); off, no screen shows a passkey.
   passkeysEnabled: boolean;
   mcpStdioEnabled: boolean;
@@ -86,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [setupRequired, setSetupRequired] = useState(false);
   const [setupTokenRequired, setSetupTokenRequired] = useState(false);
   const [signupEnabled, setSignupEnabled] = useState(false);
+  const [multiTenantEnabled, setMultiTenantEnabled] = useState(false);
   const [passkeysEnabled, setPasskeysEnabled] = useState(false);
   const [mcpStdioEnabled, setMcpStdioEnabled] = useState(false);
   const [clientChannelEnabled, setClientChannelEnabled] = useState(false);
@@ -163,6 +165,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setSetupTokenRequired(data.setupTokenRequired);
         if (typeof data.signupEnabled === "boolean")
           setSignupEnabled(data.signupEnabled);
+        setMultiTenantEnabled(data.multiTenantEnabled === true);
         if (typeof data.passkeysEnabled === "boolean")
           setPasskeysEnabled(data.passkeysEnabled);
         if (typeof data.mcpStdioEnabled === "boolean")
@@ -280,6 +283,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setupRequired,
         setupTokenRequired,
         signupEnabled,
+        multiTenantEnabled,
         passkeysEnabled,
         mcpStdioEnabled,
         clientChannelEnabled,
@@ -315,4 +319,8 @@ export function useAuth() {
 // source are also rendered on their own (tests, embeds), where no session exists to ask.
 export function useClientChannelEnabled(): boolean {
   return useContext(AuthContext)?.clientChannelEnabled ?? false;
+}
+
+export function useMultiTenantEnabled(): boolean {
+  return useContext(AuthContext)?.multiTenantEnabled ?? false;
 }

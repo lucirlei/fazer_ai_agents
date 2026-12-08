@@ -5361,10 +5361,13 @@
   },
   "tenant": {
     "create": "Criar tenant",
+    "createFailed": "Não foi possível criar o tenant.",
     "deepLinkUnavailable": "Este link aponta para um tenant que você não pode abrir. Nada foi trocado.",
     "deepLinkUnverified": "Não foi possível conferir este link",
     "deepLinkUnverifiedHelp": "Este link abre outro tenant, e não foi possível ler a lista de tenants que você pode abrir. Nada foi trocado.",
     "demo": "Demo",
+    "firstAdminEmail": "E-mail do primeiro administrador",
+    "firstAdminInvite": "Link de convite do primeiro administrador",
     "label": "Tenant",
     "name": "Nome",
     "none": "Nenhum tenant ainda.",

@@ -5,11 +5,15 @@ import config from "@/config";
 import { parseDbId } from "@/lib/db-id";
 import { instrumentPool } from "@/lib/pool-stats";
 import { checkpointTypes } from "./checkpoint-bytea";
+import {
+  enableCheckpointTenancy,
+  TenantCheckpointSaver,
+} from "./checkpoint-tenancy";
 
 // LangGraph checkpointer: a PostgresSaver in the dedicated `langgraph` schema (created by
 // scripts/db-bootstrap.sql, owned by the non-superuser runtime role). The thread_id prefix
-// (tenant:instance:conversation) is the tenant fence here; RLS on these tables is hardened in a
-// later phase. setup() is memoized on globalThis so `bun --hot` reloads reuse the one pool and
+// (tenant:instance:conversation) determines the transaction's RLS scope. setup() is memoized
+// on globalThis so `bun --hot` reloads reuse the one pool and
 // don't re-run CREATE TABLE concurrently.
 
 const KEY = Symbol.for("fazerai.langgraph.checkpointer");
@@ -48,9 +52,12 @@ async function init(): Promise<PostgresSaver> {
     "checkpointer",
     new Pool(checkpointPoolOptions()),
   );
-  const saver = new PostgresSaver(pool, undefined, { schema: "langgraph" });
+  let saver = new PostgresSaver(pool, undefined, { schema: "langgraph" });
   try {
     await saver.setup();
+    if (await enableCheckpointTenancy(pool, config.multiTenantEnabled)) {
+      saver = new TenantCheckpointSaver(pool);
+    }
   } catch (error) {
     // The next call builds a pool of its own, so this one is closed rather than left holding
     // whatever it opened.
@@ -130,11 +137,8 @@ export function resolveGraphThreadId(
     : chatwootThreadId(tenantId, instanceId, conversationId);
 }
 
-// Application-level tenant fence for the checkpointer. The `langgraph` schema tables are NOT under
-// RLS: the PostgresSaver pool does not carry `app.tenant_id` (it is not a runScoped tx), so FORCE
-// RLS would zero out the checkpointer entirely. The thread_id tenant prefix IS the fence, and any
-// REST/UI-triggerable entry point (nudge, a future interrupt-resume) MUST assert the thread belongs
-// to the acting tenant BEFORE invoking the graph — the prefix is otherwise forgeable from outside.
+// REST/UI entry points must verify ownership before invoking the graph. The thread prefix used
+// by the saver to select a transaction's RLS scope does not authenticate its caller.
 export function threadBelongsToTenant(
   threadId: string,
   tenantId: bigint,

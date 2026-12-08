@@ -86,6 +86,7 @@ services:
       # First-run: disable the /setup token in this trusted, TLS-fronted onboarding window (the
       # advisory lock still caps /setup at one admin). Set to `true` to require it.
       - SETUP_TOKEN_REQUIRED=${SETUP_TOKEN_REQUIRED:-false}
+      - MULTI_TENANT_ENABLED=${MULTI_TENANT_ENABLED:-false}
       - CDN_URL=${SERVICE_URL_AGENTS}
       # NOTE: MCP Dynamic Client Registration, so the operator's AI agent (Claude Code / Codex) can
       # `mcp login` to THIS instance's MCP — DCR mints the client and the metadata then publishes

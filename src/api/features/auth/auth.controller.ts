@@ -408,6 +408,7 @@ const baseAuthController = new Elysia({
         setupRequired: isSetupRequired(),
         setupTokenRequired: isSetupTokenRequired(),
         signupEnabled: config.signupEnabled,
+        multiTenantEnabled: config.multiTenantEnabled,
         // Whether passkey sign-in is on (PASSKEYS_ENABLED). Off, the console shows no passkey anywhere.
         passkeysEnabled: config.passkeysEnabled,
         // Whether stdio MCP transport is enabled server-side (config.mcpStdioEnabled). Surfaced so the

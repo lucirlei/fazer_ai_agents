@@ -1,5 +1,4 @@
 import { Elysia, t } from "elysia";
-import { createInvite } from "@/api/features/invitations/invitation.service";
 import {
   binaryResponse,
   doc,
@@ -57,8 +56,8 @@ import {
 } from "@/modules/conversations/service";
 import { tryDecisionsAgent } from "@/modules/decisions/try";
 import {
-  createTenant,
   deleteTenant,
+  provisionTenant,
   updateTenant,
 } from "./tenants.admin.service";
 import { getTenant, listTenants, type TenantUpdate } from "./tenants.service";
@@ -280,29 +279,22 @@ export const v1Controller = new Elysia({ prefix: "/v1" })
   // (the new-tenant + first-user journey in one call), returning the one-time accept link.
   .post(
     "/tenants",
-    async ({ tenantContext, body }) => {
+    async ({ tenantContext, body, set }) => {
       const ctx = ctxOrThrow(tenantContext);
-      const tenant = await createTenant(ctx, {
-        name: body.name,
-        slug: body.slug,
-      });
-      let invite:
-        | { email: string; role: string; acceptUrl: string; expiresAt: Date }
-        | undefined;
-      if (body.adminEmail) {
-        const created = await createInvite(ctx, {
-          // biome-ignore lint/plugin/no-bigint-cast: the id of the tenant row this handler just created.
-          tenantId: BigInt(tenant.id),
-          email: body.adminEmail,
-          role: "TENANT_ADMIN",
-        });
-        invite = {
-          email: created.email,
-          role: created.role,
-          acceptUrl: acceptUrl(created.token),
-          expiresAt: created.expiresAt,
-        };
-      }
+      const { tenant, invite: created } = await provisionTenant(
+        ctx,
+        { name: body.name, slug: body.slug },
+        body.adminEmail,
+      );
+      if (created) set.headers["cache-control"] = "no-store";
+      const invite = created
+        ? {
+            email: created.email,
+            role: created.role,
+            acceptUrl: acceptUrl(created.token),
+            expiresAt: created.expiresAt,
+          }
+        : undefined;
       return { instance: instanceIdentity, tenant, invite };
     },
     {

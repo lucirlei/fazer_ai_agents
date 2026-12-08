@@ -4,10 +4,10 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { useModalController } from "@/client/components/Modal";
 import { ProGate } from "@/client/components/ProGate";
+import { useMultiTenantEnabled } from "@/client/contexts/AuthContext";
 import { useConfirmLeave } from "@/client/contexts/NavGuardContext";
 import { useTenantList } from "@/client/hooks/useTenantList";
 import { setActiveTenantId } from "@/client/lib/activeTenant";
-import { IS_FREE } from "@/client/lib/env";
 import { reloadOntoSafeRoute } from "@/client/lib/tenantSwitch";
 import { cn } from "@/client/lib/utils";
 
@@ -52,6 +52,7 @@ function TenantPicker({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const confirmLeave = useConfirmLeave();
+  const multiTenantEnabled = useMultiTenantEnabled();
   const upgrade = useModalController();
   const active = activeId ?? "";
 
@@ -138,9 +139,9 @@ function TenantPicker({
                     // Free ships the same picker as Pro, but "create" opens the upgrade CTA instead of the
                     // create page. The modal is hosted at the component root (below), OUTSIDE this menu, so
                     // it survives the dropdown closing on select.
-                    IS_FREE
-                      ? upgrade.open()
-                      : confirmLeave(() => navigate("/admin/tenants?create=1"))
+                    multiTenantEnabled
+                      ? confirmLeave(() => navigate("/admin/tenants?create=1"))
+                      : upgrade.open()
                   }
                 >
                   <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -154,7 +155,9 @@ function TenantPicker({
         </DropdownMenuPrimitive.Portal>
       </DropdownMenuPrimitive.Root>
       {/* Free-only: hosts the upgrade modal opened by the "create" item above. Renders null in Pro. */}
-      {canCreate && <ProGate feature="multiTenant" controller={upgrade} />}
+      {canCreate && !multiTenantEnabled && (
+        <ProGate feature="multiTenant" controller={upgrade} />
+      )}
     </>
   );
 }

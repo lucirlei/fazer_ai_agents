@@ -139,8 +139,22 @@ The last row is refused conservatively, because the checks also ask inheritance,
 
 ## LangGraph checkpointer
 
-Lives in a separate `langgraph` Postgres schema (outside Prisma). `thread_id` is `${tenantId}:${chatwootInstanceId}:${conversationId}` — a raw Chatwoot conversation id collides across tenants, so the prefix is the tenant fence there.
+Lives in a separate `langgraph` Postgres schema (outside Prisma). Thread keys start with the tenant ID. Entry points authorize the thread before invocation. In multi-tenant mode, RLS enforces that prefix on reads and writes.
 
 ## Verifying isolation
 
 [`tests/lib/tenancy.integration.test.ts`](../tests/lib/tenancy.integration.test.ts) proves fail-closed, scoped reads, RLS overriding an explicit cross-tenant `WHERE`, blocked cross-tenant writes, and `asSuperAdmin` visibility against a real Postgres. [`tests/lib/rls-policy-shape.test.ts`](../tests/lib/rls-policy-shape.test.ts) proves the other half — that the tenant predicate lands as an `Index Cond` rather than a `Filter`, that `app.is_super_admin` now grants nothing, and that every table under RLS carries the policy pair and the membership is not inherited. It reads `TEST_APP_DATABASE_URL` (the app role) and skips when no DB is reachable, though the suite no longer starts at all in that state unless the run declares `ALLOW_NO_DB=1` (see [`tests/db-gate.ts`](../tests/db-gate.ts)).
+
+## Provisioning multiple customers in one installation
+
+Set `MULTI_TENANT_ENABLED=true` on the server and restart after taking a database backup.
+The first administrator can create tenants under Admin → Tenants and copy the first tenant
+administrator's invitation there. This mode disables public signup. Create a separate Chatwoot
+account for each customer when sharing a Chatwoot server. Tenant deletion remains unavailable.
+
+On first startup in this mode, the server installs forced RLS on LangGraph checkpoints, blobs
+and writes. Existing tenant-qualified thread IDs remain valid. The saver sets the tenant scope
+inside each transaction and scheduled checkpoint maintenance uses the fleet role. Keep
+`LANGGRAPH_DATABASE_URL` on the same unprivileged role as `DATABASE_URL`. Turning the provisioning
+flag off keeps existing tenants and the checkpoint policies in place. For an application rollback
+to a release without the scoped saver, restore the pre-upgrade backup with the matching app version.

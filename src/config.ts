@@ -20,6 +20,7 @@ const {
   ALLOWED_SIGNUP_DOMAINS,
   ADMIN_SIGNUP_DOMAINS,
   SIGNUP_ENABLED,
+  MULTI_TENANT_ENABLED,
   PASSKEYS_ENABLED,
   SETUP_TOKEN_REQUIRED,
   WEBHOOK_WORKER_ENABLED,
@@ -586,7 +587,8 @@ const config = {
   // NOTE: Public registration is opt-in. When disabled (the default), both
   // password signup and first-time Google sign-in are refused; existing users
   // keep logging in. The first admin is always created through /setup.
-  signupEnabled: SIGNUP_ENABLED === "true",
+  multiTenantEnabled: MULTI_TENANT_ENABLED === "true",
+  signupEnabled: SIGNUP_ENABLED === "true" && MULTI_TENANT_ENABLED !== "true",
   // NOTE: Passkey (WebAuthn) sign-in is opt-in. Off, its routes answer 404 and the console shows no
   // passkey anywhere; passkeys stored while it was on wait in the database. The relying party is
   // PUBLIC_URL's hostname, so it must be the address people open (docs/passkeys.md).
