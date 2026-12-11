@@ -218,6 +218,7 @@ import {
   storedWholeTurnRules,
   type TurnRuleRefusals,
 } from "./guardrailsFormState";
+import { handoffDestinationsState, serializeHandoff } from "./handoffFormState";
 import { grantsToSave } from "./hiddenGrants";
 import { KnowledgeTab } from "./KnowledgeTab";
 import {
@@ -520,29 +521,6 @@ function str(v: unknown): string {
 function num(v: unknown): string {
   return typeof v === "number" ? String(v) : "";
 }
-// Split the editor's "agent:<id>" | "team:<id>" | "" target back into the stored handoff shape. Only
-// "pinned" carries a concrete target; the other modes null both out. Mirrors readBehaviorState's
-// inverse (which packs targetAgentId/targetTeamId into `target`).
-function serializeHandoff(h: HandoffUiState): {
-  mode: string;
-  targetAgentId: number | null;
-  targetTeamId: number | null;
-  targetInstanceId: number | null;
-  instructions: string | null;
-} {
-  const [kind, idStr] = h.target.split(":");
-  const id = Number(idStr);
-  return {
-    mode: h.mode,
-    targetAgentId:
-      h.mode === "pinned" && kind === "agent" && id > 0 ? id : null,
-    targetTeamId: h.mode === "pinned" && kind === "team" && id > 0 ? id : null,
-    // NOTE: The account the target was picked from (account-scoped), so the runtime can validate it.
-    targetInstanceId: h.mode === "pinned" ? h.targetInstanceId : null,
-    instructions: h.instructions.trim() || null,
-  };
-}
-
 // Pure per-section readers: map a synced Agent into the editor's working state.
 // Shared by `applyAgent` (initial load / post-save) and the per-tab discard, so
 // reverting a section reproduces exactly what the last sync produced.
@@ -702,6 +680,7 @@ function readBehaviorState(a: Agent) {
       targetInstanceId:
         typeof ho.targetInstanceId === "number" ? ho.targetInstanceId : null,
       instructions: str(ho.instructions),
+      ...handoffDestinationsState(ho),
     },
     vision: visionToForm(s),
     limits: limitsToForm(s),
@@ -1280,6 +1259,8 @@ function AgentEditor() {
     target: "",
     targetInstanceId: null,
     instructions: "",
+    destinations: [],
+    destinationsInstanceId: null,
   });
   // Operator funnel guidance for kanban_move_card (Tools-tab config, like handoff). Synced only by
   // syncToolConfig (NOT applyAgent), so a Behavior save never wipes an unsaved edit here.
@@ -2919,6 +2900,7 @@ function AgentEditor() {
   // t('editor.configIssuePending.modelFallback', 'The fallback-provider credential is referenced but not filled in yet, so the fallback cannot take a turn.')
   // t('editor.configIssue.vision', 'Image/document reading is on but has no API key set.')
   // t('editor.configIssue.decisions', 'This agent decides with questions and rules, but its classifier has no API key set, so it decides nothing.')
+  // t('editor.configIssueDecisionsRuleNotGranted', 'This agent is not allowed to use {{tools}}, so the rules that run it do not run. Allow it on the Tools tab, or point those rules at another tool.')
   // t('editor.configIssue.guardrails', 'Guardrails are on but have no API key set, so no check can run: messages go out unscreened, unless “When a check cannot run” is set to hold them.')
   // t('editor.configIssue.guardrailsNoEndpoint', 'The guardrails chat model is OpenAI-compatible and has no base URL, so the checks that run on it cannot reach it and do not run.')
   // t('editor.configIssue.guardrailsBadEndpoint', 'The guardrails chat model\'s base URL is not an http(s) address, so the checks that run on it cannot reach it and do not run.')
@@ -3047,6 +3029,17 @@ function AgentEditor() {
     readModelFallbackConfig(syncedAgentRef.current?.settings).credentialRef ??
       "",
   );
+  // The tools a Decisions rule may run, AS SAVED (what the engine checks): the rule cards and the
+  // warning about a rule the agent cannot run read the same set.
+  const rulesGranted = catalog
+    ? new Set([
+        ...nativeToolsGranted(
+          syncedGrantsRef.current,
+          catalog.native.map((n) => n.name),
+        ),
+        ...(customTools?.granted ?? []),
+      ])
+    : null;
   const allConfigIssues = computeConfigIssues({
     // NOTE: Saved, with the engine as the editor shows it: what depends on the engine (the chat
     // model's warnings, the classifier's key) follows the card, like the "to save" line.
@@ -3120,6 +3113,7 @@ function AgentEditor() {
     // NOTE: The SAVED schedule, next to the saved settings above and for the same reason: the panel
     // describes the row, and a schedule picked but not saved gates nothing yet.
     savedSchedule: scheduleOf(hours, syncedAgentRef.current?.businessHoursId),
+    decisionsGrantedTools: rulesGranted,
   });
   // Worst first (`worstFirst`): what stops the agent reads above what only weakens it.
   const configIssues = worstFirst(
@@ -5494,17 +5488,7 @@ function AgentEditor() {
                       customTools?.all ?? null,
                     ),
                   )}
-                  granted={
-                    catalog
-                      ? new Set([
-                          ...nativeToolsGranted(
-                            syncedGrantsRef.current,
-                            catalog.native.map((n) => n.name),
-                          ),
-                          ...(customTools?.granted ?? []),
-                        ])
-                      : null
-                  }
+                  granted={rulesGranted}
                   customTools={customTools?.all ?? null}
                   grantsPending={toolGrantsPending}
                   grantWriting={saving}

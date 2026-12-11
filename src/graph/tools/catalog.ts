@@ -41,9 +41,9 @@ export function currentNativeToolName(name: string): string {
 
 // A name in the list above is RESERVED: the assembly drops any other tool that claims it
 // (unique-names.ts), the HTTP tool writers refuse it, and an import renames a bundled tool that
-// carries it. None of those reaches a row written BEFORE the name was native, so a name added here
-// ships with a `*_rename_http_tools_named_after_natives` migration moving such rows to the first free
-// `<name>_N` (enforced by tests/prisma/native-tool-names-renamed-by-migration.test.ts).
+// carries it. None of those reaches a row written BEFORE the name was native: the boot moves such
+// rows to the first free `<name>_N`, with every setting naming them, for each name in this list
+// (src/modules/tool-definitions/reserve-native-names.ts). Adding a name here is the whole change.
 export function isNativeToolName(name: string): name is NativeToolName {
   return (NATIVE_TOOL_NAMES as readonly string[]).includes(name);
 }
@@ -109,6 +109,15 @@ export type ConversationPriorityValue =
 export type PriorityCallReporter = (call: {
   priority: ConversationPriorityValue;
   outcome: "set" | "refused";
+}) => void;
+
+// What handoff_to_human reports when the operator's closed list of destinations decided where a call
+// went: the destination the model named (null when it named none), and where the conversation went.
+// `fallback` is the list's default; `routing` is Chatwoot's own, when the list has no default.
+export type HandoffDestinationReporter = (call: {
+  asked: string | null;
+  outcome: "chosen" | "fallback" | "routing";
+  destination: { kind: "agent" | "team"; id: number; name: string } | null;
 }) => void;
 
 // The tool that opens the customer's case in another inbox.

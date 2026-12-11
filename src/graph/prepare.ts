@@ -132,11 +132,14 @@ import {
 import type { TurnReviewFeedback } from "@/modules/guardrails/turn-review";
 import {
   type HandoffConfig,
+  type HandoffDestination,
+  handoffDestinationsFor,
   readHandoffConfig,
 } from "@/modules/handoff/settings";
 import {
   type HandoffTargets,
   loadHandoffTargets,
+  loadInboxMembers,
 } from "@/modules/handoff/targets";
 import type { ImageFetchDeps } from "@/modules/images/fetch";
 import {
@@ -193,6 +196,7 @@ import {
   type UnwrittenReplacement,
 } from "./graph";
 import { DEFAULT_MODEL_CONFIG } from "./model-config";
+import { dialsVendorHost } from "./model-endpoint";
 import { fallbackDeadlineMs, PRIMARY_MAX_RETRIES } from "./model-fallback";
 import type {
   FallbackFailedInfo,
@@ -231,6 +235,7 @@ import {
 } from "./tools/assemble";
 import {
   type ConversationPriorityValue,
+  type HandoffDestinationReporter,
   NATIVE_TOOL_NAMES,
   type NativeToolName,
   type PriorityCallReporter,
@@ -244,14 +249,12 @@ import {
   type McpLoadDeps,
   type McpSelection,
 } from "./tools/mcp";
+import { claimNames, configNativeNames } from "./tools/name-owners";
 import { buildRagTools } from "./tools/rag";
 import { logSchemaRefusals } from "./tools/refusal-log";
 import { buildReplyAsTextTool, type ReplyChoice } from "./tools/reply-as-text";
 import { sensitiveDefNames } from "./tools/sensitive";
-import {
-  dropDuplicateToolNames,
-  droppedToolNamesEvent,
-} from "./tools/unique-names";
+import { droppedToolNamesEvent } from "./tools/unique-names";
 import {
   UsageCapture,
   type UsageNode,
@@ -1481,6 +1484,8 @@ export interface ToolBuildDeps {
       transferWithSummary?: boolean;
       handoff?: HandoffConfig;
       handoffTargets?: HandoffTargets;
+      handoffDestinations?: HandoffDestination[];
+      onHandoffDestination?: HandoffDestinationReporter;
       tenantId?: bigint;
       base?: PrismaClient;
       contactDbId?: bigint | null;
@@ -1768,10 +1773,48 @@ export async function buildToolset(
     ? { ...hc, mode: "agent_choice" as const }
     : hc;
   let handoffTargets: HandoffTargets | undefined;
+  // The operator's closed list, when one applies in this account: it is the whole offer. Asked of the
+  // saved config, so a pin turned into agent_choice above is offered the live list. An agent on it is
+  // offered only when a member of THIS conversation's inbox, since the list is per account and an
+  // agent serving two inboxes lists the members of both: one who cannot see the conversation is
+  // dropped, the default included, and a member list that cannot be read drops them all. What is
+  // left stays the offer even when empty, which is never the live roster.
+  let handoffDestinations = handoffDestinationsFor(hc, ctx.instanceId);
+  if (
+    handoffDestinations?.some((d) => d.kind === "agent") &&
+    ctx.conversationId > 0
+  ) {
+    let members: Set<number> = new Set();
+    try {
+      if (cfg.chatwootInboxId !== null)
+        members = new Set(
+          (
+            await loadInboxMembers(
+              ctx.client,
+              ctx.instanceId,
+              cfg.chatwootInboxId,
+            )
+          ).map((a) => a.id),
+        );
+    } catch (e) {
+      logger.warn(
+        "handoff inbox members fetch failed (tenant=%s): %s",
+        String(ctx.tenantId),
+        e instanceof Error ? e.message : String(e),
+      );
+    }
+    handoffDestinations = handoffDestinations.filter(
+      (d) => d.kind === "team" || members.has(d.id),
+    );
+  }
   // The conversation's inbox, for the members the model may choose from, is the mirror's: a
   // conversation never changes inbox (docs/chatwoot.md). A row that does not know it yet offers the
   // teams and no agent.
-  if (effectiveHandoff.mode === "agent_choice" && ctx.conversationId > 0) {
+  if (
+    effectiveHandoff.mode === "agent_choice" &&
+    !handoffDestinations &&
+    ctx.conversationId > 0
+  ) {
     try {
       handoffTargets = await loadHandoffTargets(
         ctx.client,
@@ -1901,6 +1944,36 @@ export async function buildToolset(
       transferWithSummary: cfg.transferWithSummary,
       handoff: effectiveHandoff,
       handoffTargets,
+      ...(handoffDestinations ? { handoffDestinations } : {}),
+      // NOTE: The name the model asked for and the destination's name are values of the call, so they
+      // travel only where the agent logs tool values: the outcome and the target's kind and id always do.
+      ...(flow
+        ? {
+            onHandoffDestination: (
+              c: Parameters<HandoffDestinationReporter>[0],
+            ) =>
+              emitFlowEvent(flow, {
+                stage: "tool",
+                level: "info",
+                status: "ok",
+                detail: {
+                  tool: "handoff_to_human",
+                  phase: "destination",
+                  ...(cfg.logToolValues ? { asked: c.asked } : {}),
+                  outcome: c.outcome,
+                  destination: c.destination
+                    ? {
+                        kind: c.destination.kind,
+                        id: c.destination.id,
+                        ...(cfg.logToolValues
+                          ? { name: c.destination.name }
+                          : {}),
+                      }
+                    : null,
+                },
+              }),
+          }
+        : {}),
       tenantId: ctx.tenantId,
       base: ctx.base,
       contactDbId: cfg.contactDbId,
@@ -2073,7 +2146,7 @@ export async function buildToolset(
   // operator switched this one on in the audio settings.
   const tts = cfg.ttsConfig;
   const replyAsText =
-    ctx.replyChoice && tts.textChoice && tts.mode !== "never"
+    ctx.replyChoice && configNativeNames(tts).length > 0
       ? [
           buildReplyAsTextTool({
             choice: ctx.replyChoice,
@@ -2081,33 +2154,35 @@ export async function buildToolset(
           }),
         ]
       : [];
-  const { tools, dropped } = dropDuplicateToolNames(
-    [
-      ...nativeTools,
-      ...replyAsText,
+  // The same rule `resolveNameForAgent` reads a name's owner by (name-owners.ts), over the built tools.
+  const { kept: tools, dropped } = claimNames<StructuredToolInterface>(
+    {
+      native: [...nativeTools, ...replyAsText],
       // NOTE: A DOCUMENT IS AN ATTACHMENT TO THE CUSTOMER, so a muted turn is not offered one:
       // without a turnState to queue into it refuses every call anyway, and with one it would
       // deliver through the very send this client exists to refuse. Same reading
       // `buildNativeTools` and the toolpacks make.
-      ...(ctx.client.muted || deps.documents === "omitted"
-        ? []
-        : buildDocumentTools(cfg.documentSelections, {
-            tenantId: ctx.tenantId,
-            turnState: ctx.turnState,
-            // NOTE: The document is bound to the conversation by its THREAD key, never by the conversation id
-            // alone: that id only identifies a conversation within one Chatwoot account, and a tenant can
-            // have several. Absent off a real conversation, and the document is then issued unbound.
-            threadId: apptThreadId ?? undefined,
-            chatwootInstanceId: ctx.conversationId > 0 ? ctx.instanceId : null,
-            conversationDbId: cfg.conversationDbId,
-            base: ctx.base,
-            storageDir: ctx.documentsStorageDir,
-            // NOTE: The same zone the agent tells the time in, so a document's date and a message saying "hoje"
-            // cannot disagree by a day.
-            timezone: cfg.timezone,
-            simulate: deps.documents === "simulated",
-          })),
-      ...buildHttpTools(cfg.httpToolDefs, {
+      document:
+        ctx.client.muted || deps.documents === "omitted"
+          ? []
+          : buildDocumentTools(cfg.documentSelections, {
+              tenantId: ctx.tenantId,
+              turnState: ctx.turnState,
+              // NOTE: The document is bound to the conversation by its THREAD key, never by the conversation id
+              // alone: that id only identifies a conversation within one Chatwoot account, and a tenant can
+              // have several. Absent off a real conversation, and the document is then issued unbound.
+              threadId: apptThreadId ?? undefined,
+              chatwootInstanceId:
+                ctx.conversationId > 0 ? ctx.instanceId : null,
+              conversationDbId: cfg.conversationDbId,
+              base: ctx.base,
+              storageDir: ctx.documentsStorageDir,
+              // NOTE: The same zone the agent tells the time in, so a document's date and a message saying "hoje"
+              // cannot disagree by a day.
+              timezone: cfg.timezone,
+              simulate: deps.documents === "simulated",
+            }),
+      http: buildHttpTools(cfg.httpToolDefs, {
         resolveCredential,
         resolveCredentialFields: (ref: string) =>
           resolveCredentialFields(ctx.base, ctx.tenantId, ref),
@@ -2138,7 +2213,7 @@ export async function buildToolset(
         conversationRef: conversationRefFn,
         onSideEffectError,
       }),
-      ...buildCodeTools(cfg.codeToolDefs, {
+      code: buildCodeTools(cfg.codeToolDefs, {
         timezone: cfg.timezone,
         context: turnContext,
         // NOTE: The two attribute bags, read when the tool is CALLED, through the same loader a
@@ -2152,9 +2227,9 @@ export async function buildToolset(
         }),
         onSideEffectError,
       }),
-      ...mcpTools,
-      ...toolpackTools,
-      ...buildRagTools(
+      mcp: mcpTools,
+      toolpack: toolpackTools,
+      rag: buildRagTools(
         {
           tenantId: ctx.tenantId,
           base: ctx.base,
@@ -2166,7 +2241,8 @@ export async function buildToolset(
         },
         cfg.ragConfig?.tools,
       ),
-    ],
+    },
+    (t) => t.name,
     NATIVE_TOOL_NAMES.filter((n) => !builtNativeNames.has(n)),
   );
   // The precondition seam, and the reason the whole feature is six lines: every source's tools have
@@ -2736,6 +2812,10 @@ export function buildFallbackModel(
       provider: mc.provider,
       modelId: mc.model,
       deadlineMs: fallbackDeadlineMs(cfg.modelFallback),
+      primaryOnVendorHost: dialsVendorHost(
+        cfg.mc.provider,
+        cfg.credentialBaseUrl ?? cfg.mc.baseURL,
+      ),
     };
   } catch (err) {
     logger.warn(
