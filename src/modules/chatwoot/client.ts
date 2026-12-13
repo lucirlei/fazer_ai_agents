@@ -640,6 +640,9 @@ export type ChatwootConversationPriority =
 export class ChatwootClient {
   private readonly fetchImpl: typeof fetch;
   private readonly accountBase: string;
+  // Kanban endpoints differ between the Fazer fork and AstraChat. Detected once per client from
+  // the card lookup route; only a missing route (404) selects the legacy embedded-task profile.
+  private kanbanBackend: "fazer" | "astrachat" | undefined;
 
   constructor(
     private readonly config: ChatwootClientConfig,
@@ -2485,6 +2488,13 @@ export class ChatwootClient {
   }
 
   listKanbanSteps(boardId: number): Promise<unknown> {
+    if (this.kanbanBackend === "astrachat") {
+      return this.request(
+        this.config.adminToken,
+        "GET",
+        `/kanban/funnels/${boardId}`,
+      );
+    }
     return this.request(
       this.config.adminToken,
       "GET",
@@ -2541,7 +2551,16 @@ export class ChatwootClient {
     taskId: number,
     boardStepId: number,
     insertBeforeTaskId?: number,
+    position?: number,
   ): Promise<unknown> {
+    if (this.kanbanBackend === "astrachat") {
+      return this.request(
+        this.config.adminToken,
+        "PATCH",
+        `/kanban/cards/${taskId}/move`,
+        { stage_id: boardStepId, position: position ?? 0 },
+      );
+    }
     return this.request(
       this.config.adminToken,
       "POST",
@@ -2642,6 +2661,20 @@ export class ChatwootClient {
       dueDate?: string | null;
     },
   ): Promise<unknown> {
+    if (this.kanbanBackend === "astrachat") {
+      const card: Record<string, unknown> = {};
+      if (fields.title !== undefined) card.custom_name = fields.title;
+      if (fields.description !== undefined)
+        card.description = fields.description;
+      if (fields.priority !== undefined) card.priority = fields.priority;
+      if (fields.dueDate !== undefined) card.expected_close_on = fields.dueDate;
+      return this.request(
+        this.config.adminToken,
+        "PATCH",
+        `/kanban/cards/${taskId}`,
+        card,
+      );
+    }
     const task: Record<string, unknown> = {};
     if (fields.title !== undefined) task.title = fields.title;
     if (fields.description !== undefined) task.description = fields.description;
@@ -2662,6 +2695,11 @@ export class ChatwootClient {
   async kanbanTaskIdForConversation(
     conversationId: number,
   ): Promise<number | null> {
+    if (this.kanbanBackend !== "fazer") {
+      const card = await this.astraChatCardForConversation(conversationId);
+      if (this.kanbanBackend === "astrachat") return null;
+      if (card) return Number(card.id) || null;
+    }
     const conv = (await this.getConversation(conversationId)) as {
       kanban_task?: { id?: unknown } | null;
     } | null;
@@ -2676,12 +2714,54 @@ export class ChatwootClient {
   async kanbanTaskForConversation(
     conversationId: number,
   ): Promise<Record<string, unknown> | null> {
+    if (this.kanbanBackend !== "fazer") {
+      const card = await this.astraChatCardForConversation(conversationId);
+      if (this.kanbanBackend === "astrachat") {
+        if (!card) return null;
+        return {
+          ...card,
+          kanban_backend: "astrachat",
+          board_id: card.funnel_id,
+          board_step_id: card.stage_id,
+          title: card.custom_name,
+          value: card.estimated_value,
+          due_date: card.expected_close_on,
+          board: { name: card.funnel_name },
+        };
+      }
+    }
     const conv = (await this.getConversation(conversationId)) as {
       kanban_task?: unknown;
     } | null;
     const task = conv?.kanban_task;
     return task && typeof task === "object" && !Array.isArray(task)
       ? (task as Record<string, unknown>)
+      : null;
+  }
+
+  private async astraChatCardForConversation(
+    conversationId: number,
+  ): Promise<Record<string, unknown> | null> {
+    if (this.kanbanBackend === "fazer") return null;
+    let raw: unknown;
+    try {
+      raw = await this.request(
+        this.config.adminToken,
+        "GET",
+        `/kanban/cards/for_conversation?conversation_id=${encodeURIComponent(String(conversationId))}`,
+      );
+    } catch (err) {
+      if (err instanceof ChatwootApiError && err.status === 404) {
+        this.kanbanBackend = "fazer";
+        return null;
+      }
+      throw err;
+    }
+    this.kanbanBackend = "astrachat";
+    if (!raw || typeof raw !== "object") return null;
+    const data = (raw as Record<string, unknown>).data;
+    return data && typeof data === "object" && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
       : null;
   }
 }

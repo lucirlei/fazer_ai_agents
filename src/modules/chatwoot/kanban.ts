@@ -10,6 +10,7 @@ import type { ChatwootClient } from "@/modules/chatwoot/client";
 export interface KanbanStep {
   id: number;
   name: string;
+  cardCount?: number;
   // The operator's per-step note in Chatwoot (≤120 chars), if set — explains what the step means.
   // This is the "dedicated description of the funnel steps" surfaced to the agent automatically.
   description?: string;
@@ -36,6 +37,9 @@ export interface KanbanCard {
 }
 
 export interface KanbanContext {
+  backend?: "fazer" | "astrachat";
+  supportsCardAttributes?: boolean;
+  supportsCardLabels?: boolean;
   taskId: number;
   boardId: number | null;
   boardName: string | null;
@@ -57,6 +61,11 @@ function unwrapArray(raw: unknown): unknown[] {
   if (raw && typeof raw === "object") {
     const o = raw as Record<string, unknown>;
     if (Array.isArray(o.steps)) return o.steps;
+    if (Array.isArray(o.stages)) return o.stages;
+    if (o.data && typeof o.data === "object") {
+      const data = o.data as Record<string, unknown>;
+      if (Array.isArray(data.stages)) return data.stages;
+    }
     if (Array.isArray(o.payload)) return o.payload;
   }
   return [];
@@ -71,6 +80,10 @@ function parseSteps(raw: unknown): KanbanStep[] {
     const name = o.name;
     if (Number.isInteger(id) && id > 0 && typeof name === "string") {
       const step: KanbanStep = { id, name };
+      const cardCount = Number(o.cards_count);
+      if (Number.isInteger(cardCount) && cardCount >= 0) {
+        step.cardCount = cardCount;
+      }
       if (typeof o.description === "string" && o.description.trim()) {
         step.description = o.description.trim();
       }
@@ -138,6 +151,8 @@ export async function loadKanbanContext(
     due_date?: unknown;
     custom_attributes?: unknown;
     labels?: unknown;
+    kanban_backend?: unknown;
+    lead_status?: unknown;
   } | null;
   if (task == null) return null;
   const taskId = Number(task.id);
@@ -158,7 +173,11 @@ export async function loadKanbanContext(
     Number.isInteger(currentStepId) && currentStepId > 0
       ? (steps.find((s) => s.id === currentStepId) ?? null)
       : null;
+  const backend = task.kanban_backend === "astrachat" ? "astrachat" : "fazer";
   return {
+    backend,
+    supportsCardAttributes: backend === "fazer",
+    supportsCardLabels: backend === "fazer",
     taskId,
     boardId: hasBoard ? boardId : null,
     boardName:
@@ -172,9 +191,11 @@ export async function loadKanbanContext(
       title: strOrNull(task.title),
       description: strOrNull(task.description),
       priority: strOrNull(task.priority),
-      status: strOrNull(task.status),
+      status: strOrNull(
+        backend === "astrachat" ? task.lead_status : task.status,
+      ),
       value: numOrNull(task.value),
-      startDate: strOrNull(task.start_date),
+      startDate: backend === "astrachat" ? null : strOrNull(task.start_date),
       dueDate: strOrNull(task.due_date),
       attributes: plainAttributes(task.custom_attributes),
       labels: Array.isArray(task.labels)

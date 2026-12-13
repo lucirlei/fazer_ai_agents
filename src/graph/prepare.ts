@@ -1905,7 +1905,8 @@ export async function buildToolset(
   const shownProjection = (labels: string[]): string[] =>
     modelVisibleLabels(labels);
   if (grantsLabels && ctx.conversationId > 0) {
-    if (kanban) shownLabels.task = shownProjection(kanban.card.labels);
+    if (kanban && kanban.supportsCardLabels !== false)
+      shownLabels.task = shownProjection(kanban.card.labels);
     try {
       shownLabels.conversation = shownProjection(
         ctx.conversationLabels ??

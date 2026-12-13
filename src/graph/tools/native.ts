@@ -1363,7 +1363,7 @@ function setCustomAttributeTool(ctx: ToolCtx) {
     task: allTaskDefs,
   };
   // 'task' scope is only offered when this conversation actually has a linked card (ctx.kanban).
-  const taskScope = !!ctx.kanban;
+  const taskScope = !!ctx.kanban && ctx.kanban.supportsCardAttributes !== false;
   const scopeSchema = taskScope
     ? z.enum(["conversation", "contact", "task"])
     : z.enum(["conversation", "contact"]);
@@ -1880,7 +1880,7 @@ function setLabelsTool(ctx: ToolCtx) {
   // out of its sight.
   const labelsXml = existingLabelsXml(ctx.vocab?.labels ?? []);
   // 'task' scope is only offered when this conversation actually has a linked card (ctx.kanban).
-  const taskScope = !!ctx.kanban;
+  const taskScope = !!ctx.kanban && ctx.kanban.supportsCardLabels !== false;
   const scopeSchema = taskScope
     ? z.enum(["conversation", "contact", "task"])
     : z.enum(["conversation", "contact"]);
@@ -2741,7 +2741,14 @@ function kanbanMoveTool(ctx: ToolCtx) {
           );
         }
       }
-      await ctx.client.moveKanbanTask(taskId, step.id);
+      const position =
+        step.cardCount == null
+          ? undefined
+          : Math.max(
+              0,
+              step.cardCount - (ctx.kanban?.currentStepId === step.id ? 1 : 0),
+            );
+      await ctx.client.moveKanbanTask(taskId, step.id, undefined, position);
       // NOTE: Best-effort fleet event (ids only, no PII).
       if (ctx.base && ctx.tenantId != null) {
         const tenantId = ctx.tenantId;
@@ -2786,15 +2793,17 @@ function kanbanMoveTool(ctx: ToolCtx) {
   );
 }
 
-// Update THIS conversation's Chatwoot Pro kanban card scalar fields (title, description, priority,
-// scheduled dates) BY a partial patch. The card id is resolved at turn prep (ctx.kanban.taskId, never
+// Update THIS conversation's Chatwoot kanban card scalar fields BY a partial patch. The card id is resolved at turn prep (ctx.kanban.taskId, never
 // a tool arg) and the card's current values are surfaced (describeCard) so the model can update only
 // what changed. Field set CONFIRMED against the Pro fork chatwoot-pro-main (tasks#update task_params +
 // Task::PRIORITIES). Moving steps, labels, attributes and the monetary `value` have their own tools, so
 // they are deliberately out of scope here. No linked card ⇒ the tool says so and does nothing.
 function updateKanbanTaskTool(ctx: ToolCtx) {
   const k = ctx.kanban;
-  const baseDescription = `Update this conversation's kanban card: its title, description, priority (one of urgent/high/medium/low) and/or scheduled dates. Provide ONLY the fields you want to change; the card's current values are shown in \`<current_card>\` below. Dates are ISO 8601 (e.g. "2026-06-20" or "2026-06-20T14:00:00-03:00") and the start date must not be after the due date. To move the card between funnel steps, add a label, set a custom attribute or change the amount, use the dedicated tools instead.`;
+  const astraChat = k?.backend === "astrachat";
+  const baseDescription = astraChat
+    ? `Update this conversation's AstraChat Kanban card: title, description, priority, and/or expected close date. Provide only the fields to change; current values are shown in \`<current_card>\`. The close date uses YYYY-MM-DD. To move the card between funnel stages, use kanban_move_card.`
+    : `Update this conversation's Kanban card: title, description, priority (one of urgent/high/medium/low) and/or scheduled dates. Provide ONLY the fields you want to change; the card's current values are shown in \`<current_card>\` below. Dates are ISO 8601 and the start date must not be after the due date. To move the card between funnel steps, add a label, set a custom attribute or change the amount, use the dedicated tools instead.`;
   const contextXml = k ? kanbanCardFieldsXml(k) : undefined;
   return nativeTool(
     async (input: {
@@ -2821,12 +2830,15 @@ function updateKanbanTaskTool(ctx: ToolCtx) {
       if (input.description !== undefined)
         fields.description = input.description;
       if (input.priority !== undefined) fields.priority = input.priority;
-      if (input.startDate !== undefined) fields.startDate = input.startDate;
+      if (!astraChat && input.startDate !== undefined)
+        fields.startDate = input.startDate;
       if (input.dueDate !== undefined) fields.dueDate = input.dueDate;
       if (Object.keys(fields).length === 0) {
         ctx.onNoEffect?.("update_kanban_task");
         return didNothing(
-          "No fields provided. Set at least one of title, description, priority, dueDate or startDate.",
+          astraChat
+            ? "No fields provided. Set at least one of title, description, priority or dueDate."
+            : "No fields provided. Set at least one of title, description, priority, dueDate or startDate.",
         );
       }
       await ctx.client.updateKanbanTask(ctx.kanban.taskId, fields);
@@ -2842,31 +2854,33 @@ function updateKanbanTaskTool(ctx: ToolCtx) {
         "update_kanban_task",
         contextXml,
       ),
-      schema: z.object({
-        title: z
-          .string()
-          .min(1)
-          .max(255)
-          .optional()
-          .describe("New card title."),
-        description: z
-          .string()
-          .max(5000)
-          .optional()
-          .describe("New card description."),
-        priority: z
-          .enum(["urgent", "high", "medium", "low"])
-          .optional()
-          .describe("Card priority."),
-        dueDate: z
-          .string()
-          .optional()
-          .describe("Due date, ISO 8601 (date or datetime)."),
-        startDate: z
-          .string()
-          .optional()
-          .describe("Start date, ISO 8601 (date or datetime)."),
-      }),
+      schema: z
+        .object({
+          title: z
+            .string()
+            .min(1)
+            .max(255)
+            .optional()
+            .describe("New card title."),
+          description: z
+            .string()
+            .max(5000)
+            .optional()
+            .describe("New card description."),
+          priority: z
+            .enum(["urgent", "high", "medium", "low"])
+            .optional()
+            .describe("Card priority."),
+          dueDate: z
+            .string()
+            .optional()
+            .describe("Due date, ISO 8601 (date or datetime)."),
+          startDate: z
+            .string()
+            .optional()
+            .describe("Start date, ISO 8601 (date or datetime)."),
+        })
+        .omit(astraChat ? { startDate: true } : {}),
     },
   );
 }
