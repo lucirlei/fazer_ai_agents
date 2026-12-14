@@ -18286,6 +18286,64 @@
         "type": "object"
       }
     },
+    "GET /v1/integrations/instances/{id}/appointment-write-grants": {
+      "200": {
+        "properties": {
+          "grants": {
+            "items": {
+              "properties": {
+                "agentEnabled": {
+                  "type": "boolean"
+                },
+                "agentId": {
+                  "type": "string"
+                },
+                "agentMode": {
+                  "type": "string"
+                },
+                "agentName": {
+                  "type": "string"
+                },
+                "tools": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "agentEnabled",
+                "agentId",
+                "agentMode",
+                "agentName",
+                "tools"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "integrationEnabled": {
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "grants",
+          "integrationEnabled",
+          "nextCursor"
+        ],
+        "type": "object"
+      }
+    },
     "GET /v1/knowledge/approvals": {
       "200": {
         "properties": {
@@ -25709,6 +25767,25 @@
         "required": [
           "instance",
           "result"
+        ],
+        "type": "object"
+      }
+    },
+    "POST /v1/integrations/astrachat/check-read-access": {
+      "200": {
+        "properties": {
+          "status": {
+            "enum": [
+              "access_denied",
+              "account_unavailable",
+              "check_failed",
+              "ok"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
         ],
         "type": "object"
       }

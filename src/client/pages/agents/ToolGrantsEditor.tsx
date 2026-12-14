@@ -61,6 +61,7 @@ import {
 import { IntegrationEditModal } from "@/client/pages/resources/IntegrationEditModal";
 import { McpEditModal } from "@/client/pages/resources/McpEditModal";
 import { ToolEditModal } from "@/client/pages/resources/ToolEditModal";
+import { ASTRA_EXPLICIT_WRITE_TOOLS } from "@/lib/astrachat-appointment-tools";
 import { TOOL_INSTRUCTIONS_MAX } from "@/modules/agents/text-caps";
 import { DECISION_ACTION_TOOLS } from "@/modules/decisions/config";
 import { FieldSize, SourceTokens, ToolTokens } from "./CallFloor";
@@ -574,6 +575,15 @@ export function offeredPackTools<T extends { deliversToCustomer?: boolean }>(
   return observing ? tools.filter((t) => !t.deliversToCustomer) : tools;
 }
 
+function defaultPackTools(
+  tools: { name: string; deliversToCustomer?: boolean }[],
+  observing: boolean | undefined,
+): string[] {
+  return offeredPackTools(tools, observing)
+    .filter((tool) => !ASTRA_EXPLICIT_WRITE_TOOLS.has(tool.name))
+    .map((tool) => tool.name);
+}
+
 // Controlled editor for NATIVE / HTTP / MCP / INTEGRATION grants. RAG lives in
 // the Knowledge tab; this component preserves any RAG grant untouched.
 export function ToolGrantsEditor({
@@ -897,7 +907,7 @@ export function ToolGrantsEditor({
   ]);
 
   // Apply the deferred auto-grant for a just-created integration once it appears in the refreshed
-  // catalog (so we can enable its full tool set, like the manual toggle does).
+  // catalog, using the same defaults as the manual toggle.
   // NOTE: depends on `grants`/`onChange` (stable setState) rather than the per-render `emit`/`nonRag`
   // helpers, so it doesn't churn on every render.
   useEffect(() => {
@@ -921,9 +931,7 @@ export function ToolGrantsEditor({
         integrationInstanceId: inst.id,
         // NOTE: the same predicate the list below uses. Filtering only the rendering would grant a
         // watcher a delivery tool it never saw, inert while muted and live once the mode flips back.
-        enabledTools: offeredPackTools(inst.tools, observing).map(
-          (tool) => tool.name,
-        ),
+        enabledTools: defaultPackTools(inst.tools, observing),
       },
     ]);
   }, [pendingIntegrationId, catalog, grants, onChange, observing]);
@@ -1565,7 +1573,13 @@ export function ToolGrantsEditor({
               // What this agent can actually be offered from the pack. A watcher does not get the
               // delivery tools, so granting the integration must not enable one either.
               const offered = offeredPackTools(inst.tools, observing);
-              const allTools = offered.map((tool) => tool.name);
+              const defaultTools = defaultPackTools(inst.tools, observing);
+              const explicitWrites = offered.filter((tool) =>
+                ASTRA_EXPLICIT_WRITE_TOOLS.has(tool.name),
+              );
+              const otherTools = offered.filter(
+                (tool) => !ASTRA_EXPLICIT_WRITE_TOOLS.has(tool.name),
+              );
               const collapsed = integrationCollapsed[inst.id] ?? true;
               return (
                 <div key={inst.id} className="flex flex-col gap-2">
@@ -1575,7 +1589,7 @@ export function ToolGrantsEditor({
                   >
                     <SelectableCard
                       selected={!!grant}
-                      onToggle={() => toggleIntegration(inst.id, allTools)}
+                      onToggle={() => toggleIntegration(inst.id, defaultTools)}
                       icon={integrationIcon(inst.catalogType)}
                       title={inst.name}
                       meta={
@@ -1590,7 +1604,29 @@ export function ToolGrantsEditor({
                       }
                     />
                   </EditableCard>
-                  {grant && offered.length > 0 && (
+                  {grant &&
+                    explicitWrites.map((tool) => {
+                      const meta = toolpackToolMeta(tool.name, t);
+                      return (
+                        <div
+                          key={tool.name}
+                          className="border-border ml-6 border-l pl-3"
+                        >
+                          <SelectableCard
+                            selected={(grant.enabledTools ?? []).includes(
+                              tool.name,
+                            )}
+                            onToggle={() =>
+                              toggleIntegrationTool(inst.id, tool.name)
+                            }
+                            icon={meta.icon}
+                            title={meta.label}
+                            description={meta.description}
+                          />
+                        </div>
+                      );
+                    })}
+                  {grant && otherTools.length > 0 && (
                     <div className="border-border ml-6 flex flex-col gap-2 border-l pl-3">
                       <button
                         type="button"
@@ -1623,12 +1659,14 @@ export function ToolGrantsEditor({
                         </span>
                         <span className="text-text-muted text-xs">
                           {t("editor.tools.mcpSelected", "{{count}} selected", {
-                            count: grant.enabledTools?.length ?? 0,
+                            count: otherTools.filter((tool) =>
+                              grant.enabledTools?.includes(tool.name),
+                            ).length,
                           })}
                         </span>
                       </button>
                       {!collapsed &&
-                        offered.map((tool) => {
+                        otherTools.map((tool) => {
                           const meta = toolpackToolMeta(tool.name, t);
                           return (
                             <SelectableCard

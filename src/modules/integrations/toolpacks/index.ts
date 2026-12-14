@@ -2,6 +2,7 @@
 // registry API. Consumers MUST import from here (not ./types directly) so the registry is
 // populated before buildToolpackTools runs.
 import "./asaas";
+import "./astrachat-appointments";
 import "./google-calendar";
 import "./google-drive";
 import "./google-sheets";

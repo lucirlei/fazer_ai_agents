@@ -656,6 +656,10 @@ export class ChatwootClient {
     this.accountBase = `${root}/api/v1/accounts/${config.accountId}`;
   }
 
+  get accountApiUrl(): string {
+    return this.accountBase;
+  }
+
   // Whether this client's deadline has passed: everything it would write is refused from here on, and
   // a caller that keeps its own record of the same work (a reading) stops there too.
   get expired(): boolean {

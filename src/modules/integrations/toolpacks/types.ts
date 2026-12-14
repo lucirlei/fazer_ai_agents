@@ -74,6 +74,9 @@ export interface ToolpackCtx {
   chatwoot?: {
     client: ChatwootClient;
     conversationId: number;
+    instanceId?: bigint;
+    contactId?: number | null;
+    messageId?: number | null;
     onSent?: () => void;
   };
   // The turn never speaks to the customer (an observation). Said here as well as on `chatwoot.client`,
@@ -98,6 +101,7 @@ export interface ToolpackCtx {
     // declares an appointment (see graph/tools/http.ts).
     provider?: string;
     tool?: string;
+    sensitive?: boolean;
     calendarId?: string | null;
     startISO: string;
     credentialRef: string | null;
@@ -115,7 +119,7 @@ export interface ToolpackCtx {
   // appointmentBooked.
   cancelAppointment?: (
     eventId: string,
-    opts?: { provider?: string; tool?: string },
+    opts?: { provider?: string; tool?: string; sensitive?: boolean },
   ) => Promise<void>;
   // NOTE: Reports a side effect that failed INSIDE a tool that still returns success to the model
   // (e.g. the Asaas charge exists but persisting the correlation ref failed). prepare.ts binds this to a

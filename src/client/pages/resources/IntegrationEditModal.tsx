@@ -774,6 +774,21 @@ export function IntegrationEditModal({
   >("absent");
   const [rotating, setRotating] = useState(false);
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
+  const [chatwootAccounts, setChatwootAccounts] = useState<
+    { id: string; label: string }[]
+  >([]);
+  const [agendaAccountsStatus, setAgendaAccountsStatus] = useState<
+    "loading" | "ready" | "error"
+  >("loading");
+  const [agendaCheck, setAgendaCheck] = useState<{
+    key: string;
+    status:
+      | "checking"
+      | "ok"
+      | "account_unavailable"
+      | "access_denied"
+      | "check_failed";
+  } | null>(null);
   const [form, setForm] = useState<Form>(emptyForm());
   // The CURRENT form, readable from inside a request that started before it.
   const formRef = useRef(form);
@@ -906,7 +921,34 @@ export function IntegrationEditModal({
 
   const editId = modal.payload?.id;
 
+  async function loadAgendaAccounts() {
+    setAgendaAccountsStatus("loading");
+    setChatwootAccounts([]);
+    try {
+      const { data, error } = await api.api.v1.chatwoot.deployment.get();
+      if (error || !data) {
+        setAgendaAccountsStatus("error");
+        return;
+      }
+      setChatwootAccounts(
+        data.accounts
+          .filter((account) => account.disconnectedAt === null)
+          .map((account) => ({
+            id: String(account.id),
+            label: account.accountName
+              ? `${account.accountName} · #${account.accountId}`
+              : `#${account.accountId}`,
+          })),
+      );
+      setAgendaAccountsStatus("ready");
+    } catch {
+      setAgendaAccountsStatus("error");
+    }
+  }
+
   useOnModalOpen(modal, () => {
+    setAgendaCheck(null);
+    void loadAgendaAccounts();
     // The component outlives the dialog, so a mark from the last session is still held here.
     refusal.clear();
     setLoadError(false);
@@ -1140,6 +1182,33 @@ export function IntegrationEditModal({
   const compat = credentialCompat.catalog(form.catalogType);
   const needsGoogle = compat[0] === "google_oauth";
   const cfg = form.config;
+  const agendaInstanceId = String(cfg.chatwootInstanceId ?? "");
+  const agendaAccountSelected = chatwootAccounts.some(
+    (account) => account.id === agendaInstanceId,
+  );
+  const agendaCheckKey = JSON.stringify([agendaInstanceId, form.credentialRef]);
+  const agendaCheckStatus =
+    agendaCheck?.key === agendaCheckKey ? agendaCheck.status : null;
+  async function checkAgendaAccess() {
+    setAgendaCheck({ key: agendaCheckKey, status: "checking" });
+    let status: NonNullable<typeof agendaCheck>["status"] = "check_failed";
+    try {
+      const { data } = await api.api.v1.integrations.astrachat[
+        "check-read-access"
+      ].post({
+        instanceId: agendaInstanceId,
+        credentialRef: form.credentialRef,
+      });
+      status = data?.status ?? "check_failed";
+    } catch {
+      // The inline status is specific to this account and credential selection.
+    }
+    setAgendaCheck((current) =>
+      current?.key === agendaCheckKey
+        ? { key: agendaCheckKey, status }
+        : current,
+    );
+  }
   // Functional: the Sheets editor applies a fetched spreadsheet title after an await, and a merge
   // into the render's `form` would put back whatever the operator typed meanwhile.
   const setCfg = (patch: Record<string, unknown>) =>
@@ -1350,6 +1419,120 @@ export function IntegrationEditModal({
             )}
 
             {/* ── Per-toolpack configuration ── */}
+            {form.catalogType === "ASTRACHAT_APPOINTMENTS" && (
+              <div className="flex flex-col gap-2">
+                <FormField
+                  label={t(
+                    "integrations.astrachat.account",
+                    "AstraChat account",
+                  )}
+                  help={t(
+                    "integrations.astrachat.instanceHelp",
+                    "Choose a connected account. The credential must use the connection's base URL.",
+                  )}
+                >
+                  <Select
+                    aria-label={t(
+                      "integrations.astrachat.account",
+                      "AstraChat account",
+                    )}
+                    value={agendaInstanceId}
+                    disabled={
+                      agendaAccountsStatus !== "ready" ||
+                      chatwootAccounts.length === 0
+                    }
+                    onChange={(e) =>
+                      setCfg({ chatwootInstanceId: e.target.value })
+                    }
+                  >
+                    <option value="">
+                      {t(
+                        "integrations.astrachat.pickAccount",
+                        "Choose an account",
+                      )}
+                    </option>
+                    {agendaInstanceId && !agendaAccountSelected && (
+                      <option value={agendaInstanceId} disabled>
+                        {t(
+                          "integrations.astrachat.savedAccountUnavailable",
+                          "Saved account unavailable",
+                        )}
+                      </option>
+                    )}
+                    {chatwootAccounts.map((account) => (
+                      <option key={account.id} value={account.id}>
+                        {account.label}
+                      </option>
+                    ))}
+                  </Select>
+                </FormField>
+                {agendaAccountsStatus === "loading" && (
+                  <p className="text-text-muted text-xs" role="status">
+                    {t(
+                      "integrations.astrachat.loadingAccounts",
+                      "Loading connected accounts…",
+                    )}
+                  </p>
+                )}
+                {agendaAccountsStatus === "error" && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-error text-xs" role="status">
+                      {t(
+                        "integrations.astrachat.accountsError",
+                        "Could not load connected accounts.",
+                      )}
+                    </p>
+                    <Button onClick={loadAgendaAccounts} variant="secondary">
+                      {t("common.retry", "Retry")}
+                    </Button>
+                  </div>
+                )}
+                {agendaAccountsStatus === "ready" &&
+                  chatwootAccounts.length === 0 && (
+                    <p className="text-text-muted text-xs" role="status">
+                      {t(
+                        "integrations.astrachat.noAccounts",
+                        "Connect the AstraChat account in Channels to continue.",
+                      )}
+                    </p>
+                  )}
+                <div>
+                  <Button
+                    variant="secondary"
+                    disabled={!agendaAccountSelected || !form.credentialRef}
+                    loading={agendaCheckStatus === "checking"}
+                    onClick={checkAgendaAccess}
+                  >
+                    {t(
+                      "integrations.astrachat.checkAccess",
+                      "Check read access",
+                    )}
+                  </Button>
+                </div>
+                <div className="text-text-muted text-xs" role="status">
+                  {agendaCheckStatus === "ok" &&
+                    t(
+                      "integrations.astrachat.readAccessOk",
+                      "Agenda read access confirmed. Booking permission is checked separately in the pilot.",
+                    )}
+                  {agendaCheckStatus === "account_unavailable" &&
+                    t(
+                      "integrations.astrachat.accountUnavailable",
+                      "This account is no longer connected. Select another account.",
+                    )}
+                  {agendaCheckStatus === "access_denied" &&
+                    t(
+                      "integrations.astrachat.accessDenied",
+                      "AstraChat denied access. Check the token and its Appointments read permission.",
+                    )}
+                  {agendaCheckStatus === "check_failed" &&
+                    t(
+                      "integrations.astrachat.checkFailed",
+                      "Could not read the agenda. Check the connection and the credential's base URL, then try again.",
+                    )}
+                </div>
+              </div>
+            )}
             {form.catalogType === "ASAAS" && (
               <FormField
                 label={t("integrations.config.environment", "Environment")}

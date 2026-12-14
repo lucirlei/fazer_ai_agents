@@ -3669,6 +3669,28 @@
   "integrations": {
     "add": "Nova integração",
     "addTitle": "Nova integração",
+    "astrachat": {
+      "accessDenied": "O AstraChat recusou o acesso. Confira o token e a permissão para consultar Atendimentos.",
+      "account": "Conta AstraChat",
+      "accountsError": "Não foi possível carregar as contas conectadas.",
+      "accountUnavailable": "Esta conta não está mais conectada. Selecione outra conta.",
+      "checkAccess": "Verificar acesso de leitura",
+      "checkFailed": "Não foi possível consultar a agenda. Confira a conexão e a URL base da credencial e tente novamente.",
+      "grantReview": {
+        "action": "Revisar permissões",
+        "empty": "Nenhum agente tem permissões de escrita salvas para esta integração.",
+        "integrationDisabled": "Esta integração está desativada. As permissões salvas aparecem abaixo.",
+        "loadMore": "Carregar mais",
+        "pageError": "Não foi possível carregar mais permissões.",
+        "title": "Permissões de escrita em Atendimentos"
+      },
+      "instanceHelp": "Escolha uma conta conectada. A credencial deve usar a URL base da conexão.",
+      "loadingAccounts": "Carregando as contas conectadas…",
+      "noAccounts": "Conecte a conta AstraChat em Canais para continuar.",
+      "pickAccount": "Escolha uma conta",
+      "readAccessOk": "Acesso de leitura à agenda confirmado. A permissão para agendar será verificada separadamente no piloto.",
+      "savedAccountUnavailable": "Conta salva indisponível"
+    },
     "catalog": {
       "ASAAS": {
         "description": "Pagamentos no Brasil. Gera links de pagamento e cobranças PIX; quando uma cobrança é paga, o agente é acordado na conversa que a gerou.",
@@ -5477,6 +5499,34 @@
     "asaas_payment_status": {
       "desc": "Consulta o status de uma cobrança (PIX) ou de um link de pagamento Asaas.",
       "label": "Consultar pagamento"
+    },
+    "astrachat_appointment_availability": {
+      "desc": "Consulte os horários livres na agenda de Atendimentos da conta.",
+      "label": "Consultar horários"
+    },
+    "astrachat_appointment_catalog": {
+      "desc": "Veja quais profissionais oferecem cada serviço.",
+      "label": "Consultar serviços e profissionais"
+    },
+    "astrachat_book_appointment": {
+      "desc": "Permita que este agente crie reservas na conta AstraChat selecionada após a confirmação do cliente.",
+      "label": "Agendar"
+    },
+    "astrachat_cancel_appointment": {
+      "desc": "Permita que este agente cancele um agendamento futuro do próprio cliente após a confirmação.",
+      "label": "Cancelar agendamentos"
+    },
+    "astrachat_confirm_appointment": {
+      "desc": "Permita que este agente registre que o cliente confirmou a presença em um atendimento futuro.",
+      "label": "Confirmar presença"
+    },
+    "astrachat_list_my_appointments": {
+      "desc": "Consulte o status e o horário atual dos agendamentos ligados ao contato desta conversa.",
+      "label": "Consultar agendamentos do cliente"
+    },
+    "astrachat_reschedule_appointment": {
+      "desc": "Permita que este agente mova um agendamento do próprio cliente para um horário disponível que ele confirmou.",
+      "label": "Remarcar agendamentos"
     },
     "calendar_cancel_event": {
       "desc": "Cancela o agendamento deste cliente na agenda do Google.",

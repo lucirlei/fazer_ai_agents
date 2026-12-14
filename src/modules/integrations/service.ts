@@ -6,6 +6,7 @@ import type {
 import { decryptJson, encryptJson } from "@/api/lib/crypto";
 import logger from "@/api/lib/logger";
 import basePrisma from "@/api/lib/prisma";
+import { ASTRA_EXPLICIT_WRITE_TOOLS } from "@/lib/astrachat-appointment-tools";
 import { AppError, NotFoundError } from "@/lib/errors";
 import {
   asSuperAdminOn,
@@ -208,6 +209,22 @@ export function assertCatalogConfig(
   catalogType: string,
   config: Record<string, unknown>,
 ): void {
+  if (catalogType === "ASTRACHAT_APPOINTMENTS") {
+    const instanceId = config.chatwootInstanceId;
+    if (
+      typeof instanceId !== "string" ||
+      !/^[1-9][0-9]{0,18}$/.test(instanceId)
+    ) {
+      throw new AppError(
+        "Select the Chatwoot instance for AstraChat appointments",
+        400,
+        undefined,
+        undefined,
+        "config.chatwootInstanceId",
+      );
+    }
+    return;
+  }
   if (catalogType !== "GENERIC") return;
   const value = config.instructions;
   if (value === undefined || value === null) return;
@@ -361,7 +378,10 @@ export function assertIntegrationCreatable(
   },
 ): void {
   assertIntegrationWritable(catalogType, params);
-  if (!params.config) assertSheetsConfig(catalogType, {});
+  if (!params.config) {
+    assertCatalogConfig(catalogType, {});
+    assertSheetsConfig(catalogType, {});
+  }
 }
 
 // What the audit row carries: identity, policy and shape are PROJECTED, the rest is in
@@ -578,6 +598,61 @@ export async function listIntegrationInstances(
     }),
   );
   return rows.map(toInstanceDto);
+}
+
+const APPOINTMENT_GRANTS_PAGE_SIZE = 50;
+
+export async function listAstraChatAppointmentWriteGrants(
+  ctx: TenantContext,
+  id: bigint,
+  after: bigint | null,
+  base: PrismaClient = basePrisma,
+) {
+  return runScopedOn(base, ctx, async (db) => {
+    const instance = await db.integrationInstance.findFirst({
+      where: { id, catalogType: "ASTRACHAT_APPOINTMENTS" },
+      select: { enabled: true },
+    });
+    if (!instance) {
+      throw new NotFoundError(
+        "integration instance not found",
+        "errors.integrationInstanceNotFound",
+      );
+    }
+    const rows = await db.agentToolSelection.findMany({
+      where: {
+        source: "INTEGRATION",
+        integrationInstanceId: id,
+        enabledTools: { hasSome: [...ASTRA_EXPLICIT_WRITE_TOOLS] },
+        ...(after === null ? {} : { agentId: { gt: after } }),
+      },
+      select: {
+        enabledTools: true,
+        agent: { select: { id: true, name: true, enabled: true, mode: true } },
+      },
+      orderBy: { agentId: "asc" },
+      take: APPOINTMENT_GRANTS_PAGE_SIZE + 1,
+    });
+    const page = rows.slice(0, APPOINTMENT_GRANTS_PAGE_SIZE);
+    return {
+      integrationEnabled: instance.enabled,
+      grants: page.map(({ agent, enabledTools }) => ({
+        agentId: String(agent.id),
+        agentName: agent.name,
+        agentEnabled: agent.enabled,
+        agentMode: agent.mode,
+        tools: [
+          ...new Set(
+            enabledTools.filter((name) => ASTRA_EXPLICIT_WRITE_TOOLS.has(name)),
+          ),
+        ],
+      })),
+      nextCursor:
+        rows.length > APPOINTMENT_GRANTS_PAGE_SIZE
+          ? (page.at(-1)?.agent.id.toString() ?? null)
+          : null,
+    };
+  });
 }
 
 // The only read that returns the decrypted routeToken — this is what backs the webhook URL

@@ -490,6 +490,8 @@ const BARE_SLICES: Record<
   "src/modules/agents/transfer.ts": [4, "array"],
   // A local day cut from `toISOString()`: ASCII the code itself produces.
   "src/modules/analytics/days.ts": [1, "ascii"],
+  // An overshoot row is dropped from the array of appointments selected for reconciliation.
+  "src/modules/appointments/astrachat-reconciliation.ts": [1, "array"],
   // The date the reminder says it was sent on, cut from `toISOString()`: a fixed-width ASCII
   // `YYYY-MM-DD` the runtime produces, never operator or customer text.
   "src/modules/appointments/reminders.ts": [1, "ascii"],
@@ -556,6 +558,12 @@ const BARE_SLICES: Record<
   "src/modules/images/fetch.ts": [1, "array"],
   // No response-body cap here: `lib/outbound.ts` caps the READ, cutting through `clipText`.
   "src/modules/integrations/toolpacks/asaas.ts": [1, "fixed-format"],
+  // The result list cuts an array of appointments. The booking extracts the date from an ISO
+  // timestamp already validated by the input schema.
+  "src/modules/integrations/toolpacks/astrachat-appointments.ts": [
+    2,
+    "array + fixed-format",
+  ],
   // The refusal a calendar write answers with lists the nearest bookable slots; the cut bounds that
   // LIST, and each entry is a slot object this code built, never received text.
   "src/modules/integrations/toolpacks/calendar-slots.ts": [1, "array"],
@@ -571,6 +579,8 @@ const BARE_SLICES: Record<
   "src/modules/integrations/toolpacks/google-sheets.ts": [1, "array"],
   // Zod issue PATHS, which name our own schema's keys, never the received values.
   "src/modules/integrations/mappers.ts": [1, "ascii"],
+  // Drop the overshoot row from the saved write grants page.
+  "src/modules/integrations/service.ts": [1, "array"],
   "src/modules/mcp/write-agents.ts": [1, "array"],
   // The names Chatwoot may still hold for a reading, the newest few kept off an ARRAY, twice: when a
   // value changes, and when a copy posted a name the reading had already moved past.

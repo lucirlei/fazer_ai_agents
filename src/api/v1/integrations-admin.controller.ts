@@ -17,12 +17,14 @@ import {
   createIntegrationInstance,
   deleteIntegrationInstance,
   getIntegrationInstance,
+  listAstraChatAppointmentWriteGrants,
   listCatalog,
   listIntegrationInstances,
   rotateIntegrationRouteToken,
   updateIntegrationInstance,
 } from "@/modules/integrations/service";
 import { getToolpackToolViews } from "@/modules/integrations/toolpacks";
+import { checkAstraChatAgendaReadAccess } from "@/modules/integrations/toolpacks/astrachat-appointments";
 import {
   TEST_BODY_MAX_CHARS,
   TEST_RECEPTION_PER_MINUTE,
@@ -88,6 +90,28 @@ export const integrationsAdminController = new Elysia({
   tags: ["Integrations"],
 })
   .use(tenancyPlugin)
+  .post(
+    "/astrachat/check-read-access",
+    async ({ tenantContext, body }) => ({
+      status: await checkAstraChatAgendaReadAccess(
+        ctxOrThrow(tenantContext),
+        requireDbId(body.instanceId),
+        body.credentialRef,
+      ),
+    }),
+    {
+      requireRole: "TENANT_ADMIN",
+      detail: doc(
+        "Check AstraChat appointment read access",
+        "Reads the service catalog for a connected AstraChat account with the selected Vault credential.",
+      ),
+      body: t.Object({
+        instanceId: t.String({ pattern: "^[1-9][0-9]{0,18}$" }),
+        credentialRef: t.String({ minLength: 1, maxLength: 128 }),
+      }),
+      response: errors(400, 401, 403, 404, 422),
+    },
+  )
   .get(
     "/catalog",
     ({ tenantContext }) => {
@@ -224,6 +248,27 @@ export const integrationsAdminController = new Elysia({
         "Returns the tenant's configured integration instances. The routeToken is omitted here; read a single instance to get it.",
       ),
       response: errors(401, 403, 404),
+    },
+  )
+  .get(
+    "/instances/:id/appointment-write-grants",
+    ({ tenantContext, params, query }) =>
+      listAstraChatAppointmentWriteGrants(
+        ctxOrThrow(tenantContext),
+        requireDbId(params.id),
+        query.after === undefined ? null : requireDbId(query.after, "after"),
+      ),
+    {
+      requireRole: "TENANT_ADMIN",
+      detail: doc(
+        "List saved AstraChat appointment write grants",
+        "Lists the agents with saved permission to book, cancel, reschedule or confirm an appointment for this integration.",
+      ),
+      params: t.Object({ id: t.String({ minLength: 1, maxLength: 19 }) }),
+      query: t.Object({
+        after: t.Optional(t.String({ minLength: 1, maxLength: 19 })),
+      }),
+      response: errors(400, 401, 403, 404, 422),
     },
   )
   .get(

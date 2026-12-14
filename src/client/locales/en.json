@@ -3551,6 +3551,28 @@
   "integrations": {
     "add": "New integration",
     "addTitle": "New integration",
+    "astrachat": {
+      "accessDenied": "AstraChat denied access. Check the token and its Appointments read permission.",
+      "account": "AstraChat account",
+      "accountsError": "Could not load connected accounts.",
+      "accountUnavailable": "This account is no longer connected. Select another account.",
+      "checkAccess": "Check read access",
+      "checkFailed": "Could not read the agenda. Check the connection and the credential's base URL, then try again.",
+      "grantReview": {
+        "action": "Review permissions",
+        "empty": "No agents have saved write permissions for this integration.",
+        "integrationDisabled": "This integration is disabled. Its saved permissions are shown below.",
+        "loadMore": "Load more",
+        "pageError": "Could not load more permissions.",
+        "title": "Appointment write permissions"
+      },
+      "instanceHelp": "Choose a connected account. The credential must use the connection's base URL.",
+      "loadingAccounts": "Loading connected accounts…",
+      "noAccounts": "Connect the AstraChat account in Channels to continue.",
+      "pickAccount": "Choose an account",
+      "readAccessOk": "Agenda read access confirmed. Booking permission is checked separately in the pilot.",
+      "savedAccountUnavailable": "Saved account unavailable"
+    },
     "catalog": {
       "ASAAS": {
         "description": "Brazilian payments. Create payment links and PIX charges; when a charge is paid, the agent is woken on the conversation that generated it.",
@@ -5254,6 +5276,34 @@
     "asaas_payment_status": {
       "desc": "Check the status of an Asaas charge (PIX) or payment link.",
       "label": "Check payment"
+    },
+    "astrachat_appointment_availability": {
+      "desc": "Check open times in the account's appointment calendar.",
+      "label": "Check available times"
+    },
+    "astrachat_appointment_catalog": {
+      "desc": "See which professionals offer each service.",
+      "label": "Browse services and professionals"
+    },
+    "astrachat_book_appointment": {
+      "desc": "Allow this agent to create bookings in the selected AstraChat account after the customer confirms.",
+      "label": "Book appointments"
+    },
+    "astrachat_cancel_appointment": {
+      "desc": "Allow this agent to cancel a customer's own future appointment after the customer confirms.",
+      "label": "Cancel appointments"
+    },
+    "astrachat_confirm_appointment": {
+      "desc": "Allow this agent to record the customer's confirmation that they will attend a future appointment.",
+      "label": "Confirm attendance"
+    },
+    "astrachat_list_my_appointments": {
+      "desc": "Read the current status and time of appointments linked to this conversation's contact.",
+      "label": "View customer's appointments"
+    },
+    "astrachat_reschedule_appointment": {
+      "desc": "Allow this agent to move a customer's own appointment to a confirmed available time.",
+      "label": "Reschedule appointments"
     },
     "calendar_cancel_event": {
       "desc": "Cancel this customer's appointment on the Google Calendar.",

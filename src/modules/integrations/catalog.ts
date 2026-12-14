@@ -57,6 +57,14 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
     defaultInboundAuth: "NONE",
   },
   {
+    catalogType: "ASTRACHAT_APPOINTMENTS",
+    label: "AstraChat · Atendimentos",
+    kind: "TOOLPACK",
+    description: "Consulta de horários e agendamento no AstraChat da conversa.",
+    supportsInbound: false,
+    defaultInboundAuth: "NONE",
+  },
+  {
     catalogType: "RESEND",
     label: "Resend",
     kind: "TOOLPACK",

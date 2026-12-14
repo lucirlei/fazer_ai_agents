@@ -1,8 +1,10 @@
 import type { PrismaClient } from "@/../generated/prisma/client";
 import logger from "@/api/lib/logger";
 import basePrisma from "@/api/lib/prisma";
+import { parseDbId } from "@/lib/db-id";
 import { isUniqueViolation } from "@/lib/pg-error";
 import { asSuperAdminOn, runScopedOn, type TenantContext } from "@/lib/tenancy";
+import { reconcileAstraChatAppointments } from "@/modules/appointments/astrachat-reconciliation";
 import { writeFlowEvent } from "@/modules/flowlog/service";
 import { type ClaimedJob, enqueueJob } from "@/modules/scheduler/service";
 import {
@@ -782,6 +784,21 @@ export async function reconcileSweepHandler(
   // Committed from the start: every write a pass makes is idempotent, so a pass on a busy account
   // that outruns the run's deadline still has its reschedule written instead of spending retries.
   ctx?.commit();
+  const cursor = job.payload.astraAppointmentCursor;
+  let astraAppointmentCursor = typeof cursor === "string" ? cursor : null;
+  try {
+    astraAppointmentCursor = await reconcileAstraChatAppointments({
+      base,
+      tenantId: job.tenantId,
+      cursor: parseDbId(astraAppointmentCursor),
+      signal: ctx?.signal,
+    });
+  } catch {
+    logger.warn(
+      { tenantId: String(job.tenantId) },
+      "AstraChat appointment reconciliation could not refresh this tenant",
+    );
+  }
   // NOTE: best-effort and first: an account connected before its identity was recorded is held only
   // by its address until this reads it, and a failure here must not cost the reconciliation.
   try {
@@ -796,6 +813,7 @@ export async function reconcileSweepHandler(
   return {
     outcome: "reschedule",
     runAt: new Date(Date.now() + RECONCILE_INTERVAL_MS),
+    payload: { ...job.payload, astraAppointmentCursor },
   };
 }
 

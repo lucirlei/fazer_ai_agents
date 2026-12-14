@@ -50,6 +50,7 @@ const CATALOG_TYPE_TYPE: Record<string, string> = {
   GOOGLE_DRIVE: "google_oauth",
   GOOGLE_SHEETS: "google_oauth",
   RESEND: "resend",
+  ASTRACHAT_APPOINTMENTS: "chatwoot_api_token",
 };
 
 function single(map: Record<string, string>, key: string): string[] {

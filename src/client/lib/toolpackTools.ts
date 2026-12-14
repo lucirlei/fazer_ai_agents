@@ -20,12 +20,26 @@ import {
   Wrench,
 } from "lucide-react";
 
+import {
+  ASTRA_BOOKING_TOOL,
+  ASTRA_CANCEL_TOOL,
+  ASTRA_CONFIRM_TOOL,
+  ASTRA_RESCHEDULE_TOOL,
+} from "@/lib/astrachat-appointment-tools";
+
 // Display metadata for toolpack (integration) tools: icon + friendly label + one-line description,
 // keyed by the internal tool name. Mirrors nativeTools.ts (the mold). The INTERNAL name is never
 // shown prominently in the UI; this projection is what the integration modal and the agent's Tools
 // tab render. Args (with descriptions) come from the backend (zod-derived) alongside each tool.
 
 export const TOOLPACK_TOOL_ICONS: Record<string, LucideIcon> = {
+  astrachat_appointment_catalog: CalendarDays,
+  astrachat_appointment_availability: CalendarClock,
+  astrachat_list_my_appointments: CalendarCheck,
+  [ASTRA_BOOKING_TOOL]: CalendarPlus,
+  [ASTRA_CANCEL_TOOL]: CalendarX2,
+  [ASTRA_RESCHEDULE_TOOL]: CalendarClock,
+  [ASTRA_CONFIRM_TOOL]: CalendarCheck2,
   asaas_payment_link_create: Link,
   asaas_create_pix_charge: QrCode,
   asaas_payment_status: Receipt,
@@ -102,6 +116,90 @@ export interface ToolpackToolMeta {
 export function toolpackToolMeta(name: string, t: TFunction): ToolpackToolMeta {
   const icon = TOOLPACK_TOOL_ICONS[name] ?? Wrench;
   switch (name) {
+    case "astrachat_appointment_catalog":
+      return {
+        icon,
+        label: t(
+          "toolpackTools.astrachat_appointment_catalog.label",
+          "Browse services and professionals",
+        ),
+        description: t(
+          "toolpackTools.astrachat_appointment_catalog.desc",
+          "See which professionals offer each service.",
+        ),
+      };
+    case "astrachat_appointment_availability":
+      return {
+        icon,
+        label: t(
+          "toolpackTools.astrachat_appointment_availability.label",
+          "Check available times",
+        ),
+        description: t(
+          "toolpackTools.astrachat_appointment_availability.desc",
+          "Check open times in the account's appointment calendar.",
+        ),
+      };
+    case ASTRA_BOOKING_TOOL:
+      return {
+        icon,
+        label: t(
+          "toolpackTools.astrachat_book_appointment.label",
+          "Book appointments",
+        ),
+        description: t(
+          "toolpackTools.astrachat_book_appointment.desc",
+          "Allow this agent to create bookings in the selected AstraChat account after the customer confirms.",
+        ),
+      };
+    case "astrachat_list_my_appointments":
+      return {
+        icon,
+        label: t(
+          "toolpackTools.astrachat_list_my_appointments.label",
+          "View customer's appointments",
+        ),
+        description: t(
+          "toolpackTools.astrachat_list_my_appointments.desc",
+          "Read the current status and time of appointments linked to this conversation's contact.",
+        ),
+      };
+    case ASTRA_CANCEL_TOOL:
+      return {
+        icon,
+        label: t(
+          "toolpackTools.astrachat_cancel_appointment.label",
+          "Cancel appointments",
+        ),
+        description: t(
+          "toolpackTools.astrachat_cancel_appointment.desc",
+          "Allow this agent to cancel a customer's own future appointment after the customer confirms.",
+        ),
+      };
+    case ASTRA_RESCHEDULE_TOOL:
+      return {
+        icon,
+        label: t(
+          "toolpackTools.astrachat_reschedule_appointment.label",
+          "Reschedule appointments",
+        ),
+        description: t(
+          "toolpackTools.astrachat_reschedule_appointment.desc",
+          "Allow this agent to move a customer's own appointment to a confirmed available time.",
+        ),
+      };
+    case ASTRA_CONFIRM_TOOL:
+      return {
+        icon,
+        label: t(
+          "toolpackTools.astrachat_confirm_appointment.label",
+          "Confirm attendance",
+        ),
+        description: t(
+          "toolpackTools.astrachat_confirm_appointment.desc",
+          "Allow this agent to record the customer's confirmation that they will attend a future appointment.",
+        ),
+      };
     case "asaas_payment_link_create":
       return {
         icon,

@@ -20,6 +20,24 @@ Configure o agente existente `[AGENTE]`, no tenant `[TENANT]`, para atender clie
 
 ## 3. Agenda e appointments
 
+O [roteiro de homologação](../_bmad-output/plan-astrachat-atendimentos.md#4-homologação-e-liberação) reúne a preparação da caixa de teste, os cenários de aceite e os passos para interromper a escrita.
+
+Para o piloto, cadastre **AstraChat · Atendimentos** nas integrações do Agents. Selecione a conta conectada e uma credencial `chatwoot_api_token` com a mesma URL base. Use **Verificar acesso de leitura** para consultar o catálogo de serviços. Ao adicionar a integração ao agente, o painel concede as ferramentas de consulta. Em homologação, revise as concessões já salvas e ative **Agendar** individualmente. Use uma versão do AstraChat com a rota `by_contact` e a migration de chaves idempotentes. O AstraChat cria ou reaproveita o paciente da conversa junto com a reserva. O Agents exige confirmação explícita do cliente e registra o agendamento confirmado localmente. Os lembretes ficam no AstraChat. Se o resultado de uma escrita ficar incerto, confira a agenda antes de autorizar outra tentativa.
+
+Em **Recursos → Integrações**, abra **Revisar permissões** na integração AstraChat. Confira quais agentes têm **Agendar**, **Cancelar agendamentos**, **Remarcar agendamentos** ou **Confirmar presença**. A lista inclui concessões salvas de agentes desativados ou em modo de teste. Clique no nome do agente para abrir **Ferramentas** e manter somente as operações aprovadas para ele.
+
+Use **Consultar agendamentos do cliente** para responder sobre reservas já feitas. A ferramenta lê a agenda atual do AstraChat para o paciente vinculado ao contato da conversa. Por padrão, consulta os próximos 30 dias. Revise agentes já configurados e conceda a nova consulta, quando desejado.
+
+Para permitir cancelamento pelo agente, ative **Cancelar agendamentos** separadamente. A versão do AstraChat deve oferecer `PATCH /appointments/{id}/cancel_for_contact`. O cliente deve confirmar qual reserva futura quer cancelar. O agente usa o horário da consulta e encaminha à equipe se o resultado ficar incerto.
+
+Para permitir remarcação, ative **Remarcar agendamentos** separadamente. Use uma versão do AstraChat com `PATCH /appointments/{id}/reschedule_for_contact`. O agente consulta a reserva e a disponibilidade, mantém serviço e profissional e pede confirmação do novo horário. Se o horário for ocupado antes da escrita, o agente consulta novas opções.
+
+Para registrar a confirmação do cliente de que vai comparecer, ative **Confirmar presença** separadamente. A versão do AstraChat deve oferecer `PATCH /appointments/{id}/confirm_for_contact`. A ferramenta atua sobre a reserva futura que o cliente identificou e mantém o horário e o profissional.
+
+A reconciliação automática usa `GET /appointments/reconciliation` para atualizar em lotes as reservas que o Agents já conhece. Com a integração habilitada e permissão de leitura, um cancelamento confirmado na agenda encerra o registro local e libera a pausa de follow-ups na rodada em que for encontrado. Para consultar uma reserva criada pela recepção, use **Consultar agendamentos do cliente**.
+
+As rotas abaixo são referência para configuração HTTP e para as operações posteriores ao piloto.
+
 Use a base `/api/v1/accounts/{conta}/kanban`. Os corpos abaixo são JSON com campos no nível raiz.
 
 | Operação | Método e caminho | Entradas e resultado |

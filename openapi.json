@@ -47501,6 +47501,127 @@
         "operationId": "postV1IntegrationsInboundByRouteToken"
       }
     },
+    "/v1/integrations/astrachat/check-read-access": {
+      "post": {
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Check AstraChat appointment read access",
+        "description": "Reads the service catalog for a connected AstraChat account with the selected Vault credential.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "instanceId",
+                  "credentialRef"
+                ],
+                "properties": {
+                  "instanceId": {
+                    "pattern": "^[1-9][0-9]{0,18}$",
+                    "type": "string"
+                  },
+                  "credentialRef": {
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "instanceId",
+                  "credentialRef"
+                ],
+                "properties": {
+                  "instanceId": {
+                    "pattern": "^[1-9][0-9]{0,18}$",
+                    "type": "string"
+                  },
+                  "credentialRef": {
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "instanceId",
+                  "credentialRef"
+                ],
+                "properties": {
+                  "instanceId": {
+                    "pattern": "^[1-9][0-9]{0,18}$",
+                    "type": "string"
+                  },
+                  "credentialRef": {
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "access_denied",
+                        "account_unavailable",
+                        "check_failed",
+                        "ok"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        },
+        "operationId": "postV1IntegrationsAstrachatCheck-read-access",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TenantId"
+          }
+        ]
+      }
+    },
     "/v1/integrations/catalog": {
       "get": {
         "tags": [
@@ -48280,6 +48401,121 @@
             "$ref": "#/components/parameters/TenantId"
           }
         ]
+      }
+    },
+    "/v1/integrations/instances/{id}/appointment-write-grants": {
+      "get": {
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "List saved AstraChat appointment write grants",
+        "description": "Lists the agents with saved permission to book, cancel, reschedule or confirm an appointment for this integration.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "maxLength": 19,
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minLength": 1,
+              "maxLength": 19,
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TenantId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "grants": {
+                      "items": {
+                        "properties": {
+                          "agentEnabled": {
+                            "type": "boolean"
+                          },
+                          "agentId": {
+                            "type": "string"
+                          },
+                          "agentMode": {
+                            "type": "string"
+                          },
+                          "agentName": {
+                            "type": "string"
+                          },
+                          "tools": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "agentEnabled",
+                          "agentId",
+                          "agentMode",
+                          "agentName",
+                          "tools"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "integrationEnabled": {
+                      "type": "boolean"
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "grants",
+                    "integrationEnabled",
+                    "nextCursor"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        },
+        "operationId": "getV1IntegrationsInstancesByIdAppointment-write-grants"
       }
     },
     "/v1/integrations/instances/{id}": {

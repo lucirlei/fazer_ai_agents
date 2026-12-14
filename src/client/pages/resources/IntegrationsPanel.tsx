@@ -14,6 +14,7 @@ import {
 } from "@/client/components";
 import { api } from "@/client/lib/api";
 import { apiErrorMessage } from "@/client/lib/apiError";
+import { AstraChatGrantReview } from "./AstraChatGrantReview";
 import { IntegrationEditModal } from "./IntegrationEditModal";
 
 type CatalogData = Awaited<
@@ -85,6 +86,7 @@ export function IntegrationsPanel() {
   const [error, setError] = useState(false);
 
   const editModal = useModalController<{ id?: string }>();
+  const grantReview = useModalController<{ id: string; name: string }>();
   const confirm = useModalController<ConfirmPayload>();
 
   const load = useCallback(async () => {
@@ -187,7 +189,7 @@ export function IntegrationsPanel() {
             return (
               <Card
                 key={inst.id}
-                className="flex items-center justify-between gap-4"
+                className="flex flex-wrap items-center justify-between gap-4"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
@@ -210,7 +212,21 @@ export function IntegrationsPanel() {
                       : ""}
                   </p>
                 </div>
-                <div className="flex shrink-0 gap-1">
+                <div className="flex flex-wrap gap-1">
+                  {inst.catalogType === "ASTRACHAT_APPOINTMENTS" && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        grantReview.open({ id: inst.id, name: inst.name })
+                      }
+                    >
+                      {t(
+                        "integrations.astrachat.grantReview.action",
+                        "Review permissions",
+                      )}
+                    </Button>
+                  )}
                   <Button
                     variant="secondary"
                     size="sm"
@@ -234,6 +250,8 @@ export function IntegrationsPanel() {
       </DataBoundary>
 
       <IntegrationEditModal modal={editModal} onSaved={() => load()} />
+
+      <AstraChatGrantReview modal={grantReview} />
 
       <ConfirmDialog modal={confirm} />
     </div>

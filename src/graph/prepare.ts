@@ -152,6 +152,7 @@ import {
   type IntegrationSelection,
   type SideEffectErrorReporter,
 } from "@/modules/integrations/toolpacks";
+import { ASTRACHAT_CONFIRMATION } from "@/modules/integrations/toolpacks/astrachat-appointments";
 import { type KanbanConfig, readKanbanConfig } from "@/modules/kanban/settings";
 import { attendanceStartedAt } from "@/modules/memory/attendance-start";
 import { readMemoryConfig } from "@/modules/memory/settings";
@@ -1751,6 +1752,9 @@ export async function buildToolset(
           chatwoot: {
             client: ctx.client,
             conversationId: ctx.conversationId,
+            instanceId: ctx.instanceId,
+            contactId: cfg.chatwootContactId,
+            messageId: ctx.messageId,
             onSent: answeredCustomer,
           },
         }
@@ -2250,9 +2254,18 @@ export async function buildToolset(
   // already been merged into ONE name-unique list above, so a map keyed by name reaches native,
   // document, HTTP, MCP, toolpack and RAG at once. An agent with no preconditions gets the same
   // array back, untouched.
+  const selectedTools = deps.replaceTools ? deps.replaceTools(tools) : tools;
+  const toolPreconditions = { ...cfg.toolPreconditions };
+  for (const tool of selectedTools) {
+    if (!(ASTRACHAT_CONFIRMATION in tool)) continue;
+    const existing = toolPreconditions[tool.name] ?? [];
+    if (!existing.some((condition) => condition.kind === "customer_choice")) {
+      toolPreconditions[tool.name] = [...existing, { kind: "customer_choice" }];
+    }
+  }
   const guarded = applyToolPreconditions(
-    deps.replaceTools ? deps.replaceTools(tools) : tools,
-    cfg.toolPreconditions,
+    selectedTools,
+    toolPreconditions,
     preconditionStateLoader({
       base: ctx.base,
       tenantId: ctx.tenantId,

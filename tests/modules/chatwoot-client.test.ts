@@ -33,6 +33,15 @@ function stub(status = 200, payload: unknown = {}) {
   return { fetchImpl, calls };
 }
 
+function fazerConversationFetch(payload: unknown): typeof fetch {
+  const missingAstraRoute = stub(404).fetchImpl;
+  const conversation = stub(200, payload).fetchImpl;
+  return ((url: string, init?: RequestInit) =>
+    new URL(url).pathname.endsWith("/kanban/cards/for_conversation")
+      ? missingAstraRoute(url, init)
+      : conversation(url, init)) as typeof fetch;
+}
+
 const passthroughSafe = async (u: string) => new URL(u);
 const baseConfig = {
   baseUrl: "https://chat.example.com",
@@ -548,12 +557,12 @@ describe("ChatwootClient", () => {
 
   test("kanbanTaskIdForConversation reads the embedded kanban_task object's id", async () => {
     const withCard = await createChatwootClient(baseConfig, {
-      fetchImpl: stub(200, { id: 1, kanban_task: { id: 11 } }).fetchImpl,
+      fetchImpl: fazerConversationFetch({ id: 1, kanban_task: { id: 11 } }),
       assertSafe: passthroughSafe,
     });
     expect(await withCard.kanbanTaskIdForConversation(7)).toBe(11);
     const noCard = await createChatwootClient(baseConfig, {
-      fetchImpl: stub(200, { id: 1, kanban_task: null }).fetchImpl,
+      fetchImpl: fazerConversationFetch({ id: 1, kanban_task: null }),
       assertSafe: passthroughSafe,
     });
     expect(await noCard.kanbanTaskIdForConversation(7)).toBeNull();
@@ -561,10 +570,10 @@ describe("ChatwootClient", () => {
 
   test("kanbanTaskForConversation returns the embedded card object, or null", async () => {
     const withCard = await createChatwootClient(baseConfig, {
-      fetchImpl: stub(200, {
+      fetchImpl: fazerConversationFetch({
         id: 1,
         kanban_task: { id: 11, board_id: 2, title: "Card" },
-      }).fetchImpl,
+      }),
       assertSafe: passthroughSafe,
     });
     expect(await withCard.kanbanTaskForConversation(7)).toMatchObject({
@@ -573,7 +582,7 @@ describe("ChatwootClient", () => {
       title: "Card",
     });
     const noCard = await createChatwootClient(baseConfig, {
-      fetchImpl: stub(200, { id: 1 }).fetchImpl,
+      fetchImpl: fazerConversationFetch({ id: 1 }),
       assertSafe: passthroughSafe,
     });
     expect(await noCard.kanbanTaskForConversation(7)).toBeNull();
