@@ -2795,14 +2795,13 @@ function kanbanMoveTool(ctx: ToolCtx) {
 
 // Update THIS conversation's Chatwoot kanban card scalar fields BY a partial patch. The card id is resolved at turn prep (ctx.kanban.taskId, never
 // a tool arg) and the card's current values are surfaced (describeCard) so the model can update only
-// what changed. Field set CONFIRMED against the Pro fork chatwoot-pro-main (tasks#update task_params +
-// Task::PRIORITIES). Moving steps, labels, attributes and the monetary `value` have their own tools, so
-// they are deliberately out of scope here. No linked card ⇒ the tool says so and does nothing.
+// what changed. AstraChat's flat card patch also supports its estimated_value field. No linked card ⇒
+// the tool says so and does nothing.
 function updateKanbanTaskTool(ctx: ToolCtx) {
   const k = ctx.kanban;
   const astraChat = k?.backend === "astrachat";
   const baseDescription = astraChat
-    ? `Update this conversation's AstraChat Kanban card: title, description, priority, and/or expected close date. Provide only the fields to change; current values are shown in \`<current_card>\`. The close date uses YYYY-MM-DD. To move the card between funnel stages, use kanban_move_card.`
+    ? `Update this conversation's AstraChat Kanban card: title, description, priority, estimated value, and/or expected close date. Provide only the fields to change; current values are shown in \`<current_card>\`. The close date uses YYYY-MM-DD. To move the card between funnel stages, use kanban_move_card.`
     : `Update this conversation's Kanban card: title, description, priority (one of urgent/high/medium/low) and/or scheduled dates. Provide ONLY the fields you want to change; the card's current values are shown in \`<current_card>\` below. Dates are ISO 8601 and the start date must not be after the due date. To move the card between funnel steps, add a label, set a custom attribute or change the amount, use the dedicated tools instead.`;
   const contextXml = k ? kanbanCardFieldsXml(k) : undefined;
   return nativeTool(
@@ -2810,6 +2809,7 @@ function updateKanbanTaskTool(ctx: ToolCtx) {
       title?: string;
       description?: string;
       priority?: "urgent" | "high" | "medium" | "low";
+      estimatedValue?: number;
       dueDate?: string;
       startDate?: string;
     }) => {
@@ -2823,6 +2823,7 @@ function updateKanbanTaskTool(ctx: ToolCtx) {
         title?: string;
         description?: string;
         priority?: "urgent" | "high" | "medium" | "low";
+        estimatedValue?: number;
         startDate?: string;
         dueDate?: string;
       } = {};
@@ -2830,6 +2831,8 @@ function updateKanbanTaskTool(ctx: ToolCtx) {
       if (input.description !== undefined)
         fields.description = input.description;
       if (input.priority !== undefined) fields.priority = input.priority;
+      if (astraChat && input.estimatedValue !== undefined)
+        fields.estimatedValue = input.estimatedValue;
       if (!astraChat && input.startDate !== undefined)
         fields.startDate = input.startDate;
       if (input.dueDate !== undefined) fields.dueDate = input.dueDate;
@@ -2837,7 +2840,7 @@ function updateKanbanTaskTool(ctx: ToolCtx) {
         ctx.onNoEffect?.("update_kanban_task");
         return didNothing(
           astraChat
-            ? "No fields provided. Set at least one of title, description, priority or dueDate."
+            ? "No fields provided. Set at least one of title, description, priority, estimatedValue or dueDate."
             : "No fields provided. Set at least one of title, description, priority, dueDate or startDate.",
         );
       }
@@ -2871,6 +2874,17 @@ function updateKanbanTaskTool(ctx: ToolCtx) {
             .enum(["urgent", "high", "medium", "low"])
             .optional()
             .describe("Card priority."),
+          ...(astraChat
+            ? {
+                estimatedValue: z
+                  .number()
+                  .nonnegative()
+                  .optional()
+                  .describe(
+                    "Estimated monetary value of this card, in the account currency.",
+                  ),
+              }
+            : {}),
           dueDate: z
             .string()
             .optional()

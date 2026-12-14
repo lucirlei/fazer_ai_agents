@@ -2657,6 +2657,7 @@ export class ChatwootClient {
       title?: string;
       description?: string | null;
       priority?: "urgent" | "high" | "medium" | "low";
+      estimatedValue?: number;
       startDate?: string | null;
       dueDate?: string | null;
     },
@@ -2667,6 +2668,8 @@ export class ChatwootClient {
       if (fields.description !== undefined)
         card.description = fields.description;
       if (fields.priority !== undefined) card.priority = fields.priority;
+      if (fields.estimatedValue !== undefined)
+        card.estimated_value = fields.estimatedValue;
       if (fields.dueDate !== undefined) card.expected_close_on = fields.dueDate;
       return this.request(
         this.config.adminToken,
