@@ -1572,6 +1572,7 @@ export async function buildToolset(
 ): Promise<StructuredToolInterface[]> {
   const resolveCredential = (ref: string) =>
     resolveInjectableCredential(ctx.base, ctx.tenantId, ref);
+  let patientPhoneLookup: Promise<string | null> | undefined;
   // Resolves an integration's chosen BusinessHours by id → the whole schedule (scoped read; RLS
   // fences it to this tenant, so a stale/other-tenant id yields null ⇒ the Calendar availability tool
   // treats the schedule as "always on"). Mirrors resolveCredential's bound-closure shape.
@@ -2206,6 +2207,32 @@ export async function buildToolset(
         // keeps the flag false → https-only. Ties the two so a local HTTP tool works without extra config.
         allowHttp: config.ssrf.allowPrivateTargets,
         context: turnContext,
+        // Read the live contact only when one of the patient tools omits phone. The clear value is
+        // handed directly to its HTTP executor, never added to turnContext or prompt variables.
+        ...(ctx.conversationId > 0 && cfg.chatwootContactId != null
+          ? {
+              readContactPhone: async () => {
+                const contactId = cfg.chatwootContactId;
+                if (contactId == null) return null;
+                patientPhoneLookup ??= (async () => {
+                  try {
+                    return (
+                      (await ctx.client.getContact(contactId))?.phoneNumber ??
+                      null
+                    );
+                  } catch {
+                    logger.warn(
+                      "patient tool: failed to read contact phone (conv=%s, contact=%s)",
+                      String(ctx.conversationId),
+                      String(contactId),
+                    );
+                    return null;
+                  }
+                })();
+                return patientPhoneLookup;
+              },
+            }
+          : {}),
         // NOTE: The zone an offset-less start from a declared response is read in. Same value the documents
         // tool gets, and for the same reason: two readers of the operator's own wall clock must not
         // disagree by three hours.

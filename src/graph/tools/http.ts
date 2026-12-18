@@ -45,6 +45,36 @@ import {
 import type { NoEffectReporter } from "./effect-free";
 import { normalizeToolName } from "./toolName";
 
+function maskPhoneFields(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(maskPhoneFields);
+  if (!value || typeof value !== "object") return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (/(?:phone|telefone)/i.test(key)) {
+      if (typeof item === "string") {
+        const digits = item.replace(/\D/g, "");
+        out[key] =
+          digits.length >= 4
+            ? `***${digits.substring(digits.length - 4)}`
+            : "[redacted]";
+      } else {
+        out[key] = item == null ? item : "[redacted]";
+      }
+    } else {
+      out[key] = maskPhoneFields(item);
+    }
+  }
+  return out;
+}
+
+function maskPatientToolResponse(text: string): string {
+  try {
+    return JSON.stringify(maskPhoneFields(JSON.parse(text)));
+  } catch {
+    return text;
+  }
+}
+
 // Custom HTTP tools (from ToolDefinition rows): a thin, SECURITY-bounded HTTP client per tool.
 //   - interpolation touches PATH/QUERY/BODY only, NEVER the origin (scheme://host:port);
 //   - the final host must be in the per-tool allowlist AND pass the SSRF guard before any fetch;
@@ -153,6 +183,9 @@ export interface HttpToolDeps {
   // Conversation/contact context for {{placeholder}} interpolation in fixed fields, headers, the URL
   // and a raw body (e.g. {{conversation_id}}, {{contact_name}}). NEVER a secret.
   context?: Record<string, string>;
+  // Live contact phone lookup for the two AstraChat patient HTTP tools. Kept out of `context` so
+  // the value is never interpolated into prompts, traces, or arbitrary tool templates.
+  readContactPhone?: () => Promise<string | null>;
   // The agent's own IANA timezone, and the ONLY thing that can say what an offset-less start from a
   // declared response means: `14:00` is two in the afternoon where the operator is. Absent in the
   // playground, which registers no appointments anyway. See WallClockResolver.
@@ -909,6 +942,9 @@ export function buildHttpTool(
     ? { ...given, onSideEffectError: withoutValues(given.onSideEffectError) }
     : given;
   const baseContext = deps.context ?? {};
+  const patientPhoneTool =
+    def.name === "astrachat_find_patient" ||
+    def.name === "astrachat_create_patient";
   // Self-heal shapes that skipped write-time normalization (legacy rows, or rows written
   // straight to the DB): a JSON-Schema-shaped inputSchema becomes the compact map and known
   // single-brace {var} placeholders become {{var}}, so such rows work without re-creation.
@@ -943,7 +979,27 @@ export function buildHttpTool(
   // never sent verbatim. A missing/empty value fails zod validation, so the model gets the error and
   // retries the call with a message. The arg is popped for the ack and never reaches the request.
   const shape: Record<string, z.ZodType> = {};
-  for (const f of fields) if (f.source === "ai") shape[f.name] = zodFor(f);
+  for (const f of fields) {
+    if (f.source !== "ai") continue;
+    if (patientPhoneTool && f.name === "phone") {
+      shape.phone = z
+        .string()
+        .optional()
+        .describe(
+          "Opcional. Omita para usar automaticamente o telefone do contato atual no WhatsApp; informe apenas se o cliente fornecer um número diferente ou se o canal não tiver telefone cadastrado.",
+        );
+    } else {
+      shape[f.name] = zodFor(f);
+    }
+  }
+  if (patientPhoneTool && !Object.hasOwn(shape, "phone")) {
+    shape.phone = z
+      .string()
+      .optional()
+      .describe(
+        "Opcional. Omita para usar automaticamente o telefone do contato atual no WhatsApp; informe apenas se o cliente fornecer um número diferente ou se o canal não tiver telefone cadastrado.",
+      );
+  }
   if (def.ackMessage) {
     shape[WAIT_MESSAGE_ARG] = z
       .string()
@@ -980,6 +1036,35 @@ export function buildHttpTool(
       ? withDeadline(deps.expiresOn, callConfig.signal)
       : deps.expiresOn;
     let input = rawInput;
+    if (patientPhoneTool) {
+      const validPhone = (value: unknown): value is string => {
+        if (typeof value !== "string") return false;
+        const phone = value.trim();
+        const digits = phone.replace(/\D/g, "");
+        return (
+          !phone.includes("*") && digits.length >= 7 && digits.length <= 15
+        );
+      };
+      if (!validPhone(input.phone)) {
+        let phone: string | null = null;
+        try {
+          phone = (await deps.readContactPhone?.()) ?? null;
+        } catch {
+          // The resolver logs only a generic failure; never include its error or returned value.
+        }
+        if (!validPhone(phone)) {
+          sent.reported = true;
+          deps.onNoEffect?.(def.name);
+          fenceReporterOf(callConfig)?.({ noEffect: true });
+          return toolFailure(
+            "O telefone não está disponível no contato atual. Peça ao cliente o número de WhatsApp com DDD e tente novamente.",
+          );
+        }
+        input = { ...input, phone: phone.trim() };
+      } else {
+        input = { ...input, phone: input.phone.trim() };
+      }
+    }
     // The call sent nothing: said to the caller that asked on this call's config (a decisions
     // rule, whose latch is released), besides the turn's own count where the step counts it.
     const sentNothing = (count: boolean) => {
@@ -1382,7 +1467,10 @@ export function buildHttpTool(
     // clip point, where rendering after the cut could never reach them. The clip still applies
     // to the rendered text as a backstop (many tokens, or one long value, can overrun).
     const rendered = projectResponse(def, deps, res.status, text, maxChars);
-    const modelBody = rendered.text ?? text;
+    const modelBodyRaw = rendered.text ?? text;
+    const modelBody = patientPhoneTool
+      ? maskPatientToolResponse(modelBodyRaw)
+      : modelBodyRaw;
     const trimmed = clipToModelLimit(modelBody, maxChars).text;
     // A TRIM THE TOOL'S SERVER MADE. An integration that fits its answer to the limit returns a
     // body under it, so the clip below never fires and the model still lost the tail; the header
@@ -1506,7 +1594,7 @@ export function buildHttpTool(
   if (def.ackMessage) {
     (tool as { [ASKS_WAIT_MESSAGE]?: true })[ASKS_WAIT_MESSAGE] = true;
   }
-  if (def.sensitive) markSensitiveTool(tool);
+  if (def.sensitive || patientPhoneTool) markSensitiveTool(tool);
   // A GET answers with what the model asked for, so an observation goes on to read it. It is
   // read-only, so the factual-grounding rewrite may call it, only when nothing rides on the call: an
   // ack posts a message to the customer, and a declared appointment is registered from the response.

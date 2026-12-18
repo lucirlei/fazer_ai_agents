@@ -9,6 +9,7 @@ import {
   sanitizeToolName,
 } from "@/graph/tools/http";
 import { isReadOnlyTool, isReadTool } from "@/graph/tools/reads";
+import { isSensitiveTool } from "@/graph/tools/sensitive";
 import {
   buildToolpackTools,
   deadlineFetch,
@@ -66,6 +67,128 @@ describe("sanitizeToolName / schema", () => {
 });
 
 describe("buildHttpTool", () => {
+  test("AstraChat patient lookup resolves an omitted phone server-side and masks returned phone", async () => {
+    const captured: Captured = {};
+    const realPhone = "+5547999991234";
+    const tool = buildHttpTool(
+      def({
+        name: "astrachat_find_patient",
+        method: "GET",
+        urlTemplate: `https://${PUBLIC}/patients/find`,
+        query: { phone: "{{phone}}" },
+        inputSchema: { phone: { type: "string", required: true } },
+      }),
+      {
+        resolveCredential: async () => null,
+        readContactPhone: async () => realPhone,
+        fetchImpl: stubFetch(
+          captured,
+          200,
+          JSON.stringify({ phone: realPhone, id: 7 }),
+        ),
+      },
+    );
+
+    expect((tool.schema as z.ZodObject).safeParse({}).success).toBe(true);
+    expect(isSensitiveTool(tool)).toBe(true);
+    const result = String(await tool.invoke({}));
+    expect(new URL(captured.url as string).searchParams.get("phone")).toBe(
+      realPhone,
+    );
+    expect(result).not.toContain(realPhone);
+    expect(result).toContain("***1234");
+  });
+
+  test("AstraChat patient creation injects a live phone and honors an explicit third-party number", async () => {
+    const captured: Captured = {};
+    const tool = buildHttpTool(
+      def({
+        name: "astrachat_create_patient",
+        method: "POST",
+        urlTemplate: `https://${PUBLIC}/patients`,
+        inputSchema: {
+          name: { type: "string", required: true },
+          birth_date: { type: "string", required: true },
+          email: { type: "string" },
+          phone: { type: "string", required: true },
+        },
+      }),
+      {
+        resolveCredential: async () => null,
+        readContactPhone: async () => "+5547999991234",
+        fetchImpl: stubFetch(captured),
+      },
+    );
+
+    await tool.invoke({
+      name: "Contato",
+      birth_date: "1990-01-01",
+      email: "a@b.test",
+    });
+    expect(JSON.parse(captured.init?.body as string).phone).toBe(
+      "+5547999991234",
+    );
+
+    await tool.invoke({
+      name: "Familiar",
+      birth_date: "1990-01-01",
+      phone: "+5511988887777",
+    });
+    expect(JSON.parse(captured.init?.body as string).phone).toBe(
+      "+5511988887777",
+    );
+  });
+
+  test("masked phone arguments resolve from Chatwoot or return a clear no-contact-phone error", async () => {
+    const captured: Captured = {};
+    const resolved = buildHttpTool(
+      def({
+        name: "astrachat_find_patient",
+        method: "GET",
+        urlTemplate: `https://${PUBLIC}/patients/find`,
+        query: { phone: "{{phone}}" },
+        inputSchema: { phone: { type: "string", required: true } },
+      }),
+      {
+        resolveCredential: async () => null,
+        readContactPhone: async () => "+5547999991234",
+        fetchImpl: stubFetch(captured),
+      },
+    );
+    await resolved.invoke({ phone: "+557****9539" });
+    expect(new URL(captured.url as string).searchParams.get("phone")).toBe(
+      "+5547999991234",
+    );
+    expect(captured.url).not.toContain("*");
+
+    const absent = buildHttpTool(
+      def({ name: "astrachat_find_patient", method: "POST" }),
+      {
+        resolveCredential: async () => null,
+        readContactPhone: async () => null,
+        fetchImpl: stubFetch({}),
+      },
+    );
+    const error = String(await absent.invoke({}));
+    expect(error).toContain("telefone não está disponível no contato atual");
+    expect(error).toContain("Peça ao cliente o número de WhatsApp");
+
+    const failedLookupPhone = "+5547999912345";
+    const failedLookup = buildHttpTool(
+      def({ name: "astrachat_find_patient", method: "POST" }),
+      {
+        resolveCredential: async () => null,
+        readContactPhone: async () => {
+          throw new Error(`Chatwoot unavailable for ${failedLookupPhone}`);
+        },
+        fetchImpl: stubFetch({}),
+      },
+    );
+    const fallback = String(await failedLookup.invoke({}));
+    expect(fallback).toContain("telefone não está disponível no contato atual");
+    expect(fallback).not.toContain(failedLookupPhone);
+  });
+
   test("POST: credential into header, non-path fields into JSON body, never the URL", async () => {
     const captured: Captured = {};
     const tool = buildHttpTool(

@@ -539,6 +539,7 @@ export interface HttpToolBuildDeps {
   // Conversation/contact context for {{placeholder}} interpolation in fixed fields, headers, URL and
   // the raw body (e.g. {{conversation_id}}, {{contact_name}}). Never a secret.
   context?: Record<string, string>;
+  readContactPhone?: HttpToolDeps["readContactPhone"];
   // Passed straight through to every tool built here, for definitions that declare their response
   // describes an appointment; `timezone` is the zone an offset-less start is read in. Named one by
   // one rather than spread from HttpToolDeps, so a new runtime dep does not silently widen what this
