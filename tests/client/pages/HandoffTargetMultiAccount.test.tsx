@@ -169,6 +169,8 @@ function renderContactAuth(
       setAwayEnabled: noop,
       awayMessage: "",
       setAwayMessage: noop,
+      continueActiveConversations: false,
+      setContinueActiveConversations: noop,
       followUpHoursId: "",
       setFollowUpHoursId: noop,
       debounce: {

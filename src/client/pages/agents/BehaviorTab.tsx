@@ -461,6 +461,8 @@ interface BehaviorTabProps {
   setAwayEnabled: (v: boolean) => void;
   awayMessage: string;
   setAwayMessage: (v: string) => void;
+  continueActiveConversations: boolean;
+  setContinueActiveConversations: (v: boolean) => void;
   followUpHoursId: string;
   setFollowUpHoursId: (v: string) => void;
   debounce: DebounceState;
@@ -1766,6 +1768,8 @@ export function BehaviorTab({
   setAwayEnabled,
   awayMessage,
   setAwayMessage,
+  continueActiveConversations,
+  setContinueActiveConversations,
   followUpHoursId,
   setFollowUpHoursId,
   debounce,
@@ -2369,6 +2373,20 @@ export function BehaviorTab({
                 }}
               />
             </FormField>
+            {businessHoursId && (
+              <SwitchField
+                checked={continueActiveConversations}
+                onCheckedChange={setContinueActiveConversations}
+                label={t(
+                  "editor.continueActiveConversations",
+                  "Continue active conversations outside hours",
+                )}
+                help={t(
+                  "editor.continueActiveConversationsHint",
+                  "Allow the agent to keep replying to conversations it already started before the schedule closed. New conversations remain silenced outside active hours.",
+                )}
+              />
+            )}
             <SwitchField
               checked={awayEnabled}
               onCheckedChange={setAwayEnabled}

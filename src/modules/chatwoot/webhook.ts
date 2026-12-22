@@ -2654,15 +2654,29 @@ async function ingestUnhandledMessage(args: {
 // operator gets a one-shot private note. No schedule or empty windows means always on. Pure (now is
 // injected). The CUSTOMER-facing away message is a separate decision on its own watermark
 // (awayMessageDue, src/modules/availability/away.ts), so an earlier note does not suppress it.
+// With continueActiveConversations on AND the conversation already answered by the bot, the gate lets
+// it through; a conversation with no prior bot reply is still silenced.
+export interface OutOfHoursGateOptions {
+  continueActiveConversations?: boolean;
+  hasPriorAiReply?: boolean;
+}
+
 export function outOfHoursGate(
   hours: Schedule | null,
   now: Date,
   noticeAlreadySent: boolean,
+  options: OutOfHoursGateOptions = {},
 ): { silence: boolean; postNote: boolean } {
   if (!scheduleCanClose(hours)) {
     return { silence: false, postNote: false };
   }
   if (isOpenAt(hours, now)) {
+    return { silence: false, postNote: false };
+  }
+  if (
+    options.continueActiveConversations === true &&
+    options.hasPriorAiReply === true
+  ) {
     return { silence: false, postNote: false };
   }
   return { silence: true, postNote: !noticeAlreadySent };
@@ -2880,6 +2894,7 @@ async function maybeConsumeCommandOrGate(params: {
         status: true,
         assigneeType: true,
         assigneeId: true,
+        lastRepliedAt: true,
         outOfHoursNoticeSentAt: true,
         awayMessageSentAt: true,
         redirectSentAt: true,
@@ -4424,15 +4439,20 @@ async function maybeConsumeCommandOrGate(params: {
   //    private note (same anti-spam watermark as the test-mode notice), and the CUSTOMER gets the
   //    agent's away message when one is configured. Empty/no schedule = always on. ──
   const now = new Date();
+  const availabilityCfg = readAvailabilityConfig(ctx.agentSettings);
   const availability = outOfHoursGate(
     ctx.hours,
     now,
     ctx.conv.outOfHoursNoticeSentAt !== null,
+    {
+      continueActiveConversations: availabilityCfg.continueActiveConversations,
+      hasPriorAiReply: ctx.conv.lastRepliedAt !== null,
+    },
   );
   if (availability.silence) {
     // The CUSTOMER-facing half, on its own watermark and cadence. A DISABLED agent still tells the
     // operator why it is quiet, but says nothing to the customer (the runtime refuses to run it).
-    const awayCfg = readAvailabilityConfig(ctx.agentSettings);
+    const awayCfg = availabilityCfg;
     const away =
       ctx.agentEnabled &&
       ctx.hours &&

@@ -42,6 +42,30 @@ describe("readAvailabilityConfig", () => {
     ).toBe(true);
   });
 
+  test("continueActiveConversations defaults off and reads only a real boolean true", () => {
+    expect(readAvailabilityConfig(undefined).continueActiveConversations).toBe(
+      false,
+    );
+    expect(
+      readAvailabilityConfig({ availability: {} }).continueActiveConversations,
+    ).toBe(false);
+    expect(
+      readAvailabilityConfig({
+        availability: { continueActiveConversations: "true" },
+      }).continueActiveConversations,
+    ).toBe(false);
+    expect(
+      readAvailabilityConfig({
+        availability: { continueActiveConversations: 1 },
+      }).continueActiveConversations,
+    ).toBe(false);
+    expect(
+      readAvailabilityConfig({
+        availability: { continueActiveConversations: true },
+      }).continueActiveConversations,
+    ).toBe(true);
+  });
+
   // The copy SURVIVES the switch being off: that is the whole point of having a switch instead of
   // making an empty textarea mean "off". An operator pausing the message keeps what they wrote.
   test("copy is read whatever the switch says", () => {
@@ -49,7 +73,11 @@ describe("readAvailabilityConfig", () => {
       readAvailabilityConfig({
         availability: { enabled: false, awayMessage: "Voltamos amanha." },
       }),
-    ).toEqual({ enabled: false, awayMessage: "Voltamos amanha." });
+    ).toEqual({
+      enabled: false,
+      continueActiveConversations: false,
+      awayMessage: "Voltamos amanha.",
+    });
   });
 
   test("copy is trimmed, so whitespace never counts as configured", () => {

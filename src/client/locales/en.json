@@ -2046,6 +2046,8 @@
     "contactFieldsHint": "The contact's own Chatwoot fields. The agent sees the current value of each one you check, and can save what the customer tells it in the ones marked as updatable.",
     "contactFieldVisible": "In context",
     "contactFieldWritable": "Agent can update",
+    "continueActiveConversations": "Continue active conversations outside hours",
+    "continueActiveConversationsHint": "Allow the agent to keep replying to conversations it already started before the schedule closed. New conversations remain silenced outside active hours.",
     "conversationNoteFormatActivity": "Activity message (discreet, notifies nobody)",
     "conversationNoteFormatActivityContact": "In the current Chatwoot version, an activity message shows as sent by the contact, and in a follow-up it also updates the contact's last activity.",
     "conversationNoteFormatHelp": "An activity message is a gray line in the timeline that notifies nobody. A private note stands out to whoever handles the conversation. The customer sees neither.",

@@ -19,6 +19,9 @@ export interface AvailabilityConfig {
   // beside its redirect/closing copy) — a third block spelling "off" as "the textarea is empty"
   // would be the odd one out on the same screen.
   enabled: boolean;
+  // Whether the agent answers conversations it already replied to while the schedule is closed.
+  // False (the default) keeps the historical silence for every conversation, new or not.
+  continueActiveConversations: boolean;
   // What the customer receives while the agent is outside its schedule. Empty = send nothing.
   awayMessage: string;
 }
@@ -26,6 +29,7 @@ export interface AvailabilityConfig {
 // Off by default, so the gate stays silent to the customer. Turning it on is a deliberate act.
 export const AVAILABILITY_DEFAULTS: AvailabilityConfig = {
   enabled: false,
+  continueActiveConversations: false,
   awayMessage: "",
 };
 
@@ -46,12 +50,14 @@ export function readAvailabilityConfig(settings: unknown): AvailabilityConfig {
       : undefined;
   if (!bag || typeof bag !== "object") return { ...AVAILABILITY_DEFAULTS };
   const raw = (bag as Record<string, unknown>).awayMessage;
-  // Strict boolean: anything else (absent, "true", 1) reads as off, so a malformed write can only
-  // ever silence the message, never start sending one nobody switched on.
+  // Strict booleans: anything else (absent, "true", 1) reads as off, so a malformed write can only
+  // ever silence the message or keep the old silence, never start a behaviour nobody switched on.
   // Clamped like every other operator free-text field: the write boundary refuses copy that is too
   // long, and this is the defense for a row that got one anyway (import, hand-edit, older write).
   return {
     enabled: (bag as Record<string, unknown>).enabled === true,
+    continueActiveConversations:
+      (bag as Record<string, unknown>).continueActiveConversations === true,
     awayMessage:
       typeof raw === "string" ? clipText(raw.trim(), TEMPLATE_MESSAGE_MAX) : "",
   };

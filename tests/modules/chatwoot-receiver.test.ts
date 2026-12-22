@@ -73,6 +73,19 @@ describe("outOfHoursGate", () => {
   const MON_MIDDAY = new Date("2024-01-08T12:00:00Z"); // open
   const MON_NIGHT = new Date("2024-01-08T20:00:00Z"); // closed
   const SUNDAY = new Date("2024-01-07T12:00:00Z"); // closed (no Sunday window)
+  // Three windows on one Monday: 06:00-09:00, 12:00-13:30 and 19:00-23:00. 09:15 is in the
+  // gap between the first two, so a conversation started at 08:50 is "already answered" there.
+  const MULTI_WINDOW_DAY = {
+    windows: [
+      { day: 1, start: "06:00", end: "09:00" },
+      { day: 1, start: "12:00", end: "13:30" },
+      { day: 1, start: "19:00", end: "23:00" },
+    ],
+    exceptions: [],
+    timezone: "UTC",
+  };
+  const MON_0850 = new Date("2024-01-08T08:50:00Z"); // inside the first window
+  const MON_0915 = new Date("2024-01-08T09:15:00Z"); // in the gap
 
   test("no schedule / empty windows → always on (never silenced)", () => {
     expect(outOfHoursGate(null, MON_NIGHT, false)).toEqual({
@@ -111,6 +124,57 @@ describe("outOfHoursGate", () => {
       silence: true,
       postNote: false,
     });
+  });
+
+  test("outside hours, continue off, conversation already answered → blocked normally", () => {
+    expect(
+      outOfHoursGate(HOURS, MON_NIGHT, false, {
+        continueActiveConversations: false,
+        hasPriorAiReply: true,
+      }),
+    ).toEqual({ silence: true, postNote: true });
+  });
+
+  test("outside hours, continue on, new conversation → blocked normally", () => {
+    expect(
+      outOfHoursGate(HOURS, MON_NIGHT, false, {
+        continueActiveConversations: true,
+        hasPriorAiReply: false,
+      }),
+    ).toEqual({ silence: true, postNote: true });
+  });
+
+  test("outside hours, continue on, conversation already answered by the bot → allowed", () => {
+    expect(
+      outOfHoursGate(HOURS, MON_NIGHT, false, {
+        continueActiveConversations: true,
+        hasPriorAiReply: true,
+      }),
+    ).toEqual({ silence: false, postNote: false });
+  });
+
+  test("multiple windows: an 08:50 conversation continues at 09:15, a new one is silenced", () => {
+    // Both were started inside the 06:00-09:00 window; at 09:15 the schedule is closed.
+    expect(
+      outOfHoursGate(MULTI_WINDOW_DAY, MON_0850, false, {
+        continueActiveConversations: true,
+        hasPriorAiReply: false,
+      }),
+    ).toEqual({ silence: false, postNote: false });
+
+    expect(
+      outOfHoursGate(MULTI_WINDOW_DAY, MON_0915, false, {
+        continueActiveConversations: true,
+        hasPriorAiReply: true,
+      }),
+    ).toEqual({ silence: false, postNote: false });
+
+    expect(
+      outOfHoursGate(MULTI_WINDOW_DAY, MON_0915, false, {
+        continueActiveConversations: true,
+        hasPriorAiReply: false,
+      }),
+    ).toEqual({ silence: true, postNote: true });
   });
 });
 

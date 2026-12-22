@@ -616,6 +616,7 @@ function readBehaviorState(a: Agent) {
     settings: s,
     awayEnabled: av.enabled === true,
     awayMessage: str(av.awayMessage),
+    continueActiveConversations: av.continueActiveConversations === true,
     debounce: {
       enabled: typeof d.enabled === "boolean" ? d.enabled : true,
       windowSeconds: num(d.windowSeconds) || "15",
@@ -959,6 +960,8 @@ function AgentEditor() {
   const [businessHoursId, setBusinessHoursId] = useState("");
   const [awayEnabled, setAwayEnabled] = useState(false);
   const [awayMessage, setAwayMessage] = useState("");
+  const [continueActiveConversations, setContinueActiveConversations] =
+    useState(false);
   const [followUpHoursId, setFollowUpHoursId] = useState("");
   const [debounce, setDebounce] = useState({
     enabled: true,
@@ -1776,6 +1779,7 @@ function AgentEditor() {
       setBusinessHoursId(b.businessHoursId);
       setAwayEnabled(b.awayEnabled);
       setAwayMessage(b.awayMessage);
+      setContinueActiveConversations(b.continueActiveConversations);
       setFollowUpHoursId(b.followUpHoursId);
       setDebounce(b.debounce);
       setStt(b.stt);
@@ -1830,6 +1834,7 @@ function AgentEditor() {
     setBusinessHoursId(b.businessHoursId);
     setAwayEnabled(b.awayEnabled);
     setAwayMessage(b.awayMessage);
+    setContinueActiveConversations(b.continueActiveConversations);
     setFollowUpHoursId(b.followUpHoursId);
     setDebounce(b.debounce);
     setStt(b.stt);
@@ -2089,7 +2094,11 @@ function AgentEditor() {
   // read at `now`, so a window that closed between two reads is not an edit.
   function behaviorStateOf(f: SnapForm, now: Date): BehaviorState {
     return {
-      availability: { awayEnabled: f.awayEnabled, awayMessage: f.awayMessage },
+      availability: {
+        awayEnabled: f.awayEnabled,
+        awayMessage: f.awayMessage,
+        continueActiveConversations: f.continueActiveConversations,
+      },
       debounce: f.debounce,
       stt: f.stt,
       contactAuth: f.contactAuth,
@@ -2134,6 +2143,7 @@ function AgentEditor() {
     const {
       awayEnabled,
       awayMessage,
+      continueActiveConversations,
       debounce,
       stt,
       contactAuth,
@@ -2157,7 +2167,11 @@ function AgentEditor() {
       otherInboxes,
     } = f;
     return {
-      availability: { enabled: awayEnabled, awayMessage: awayMessage.trim() },
+      availability: {
+        enabled: awayEnabled,
+        awayMessage: awayMessage.trim(),
+        continueActiveConversations,
+      },
       debounce: {
         enabled: debounce.enabled,
         windowSeconds: Number(debounce.windowSeconds) || 15,
@@ -2346,6 +2360,7 @@ function AgentEditor() {
     businessHoursId: typeof businessHoursId;
     awayEnabled: boolean;
     awayMessage: string;
+    continueActiveConversations: boolean;
     followUpHoursId: typeof followUpHoursId;
     debounce: typeof debounce;
     stt: typeof stt;
@@ -2391,6 +2406,7 @@ function AgentEditor() {
     businessHoursId,
     awayEnabled,
     awayMessage,
+    continueActiveConversations,
     followUpHoursId,
     debounce,
     stt,
@@ -2454,6 +2470,7 @@ function AgentEditor() {
       businessHoursId: b.businessHoursId,
       awayEnabled: b.awayEnabled,
       awayMessage: b.awayMessage,
+      continueActiveConversations: b.continueActiveConversations,
       followUpHoursId: b.followUpHoursId,
       debounce: b.debounce,
       stt: b.stt,
@@ -3534,6 +3551,7 @@ function AgentEditor() {
     setBusinessHoursId(b.businessHoursId);
     setAwayEnabled(b.awayEnabled);
     setAwayMessage(b.awayMessage);
+    setContinueActiveConversations(b.continueActiveConversations);
     setFollowUpHoursId(b.followUpHoursId);
     setDebounce(b.debounce);
     setStt(b.stt);
@@ -5528,6 +5546,8 @@ function AgentEditor() {
                 setAwayEnabled={setAwayEnabled}
                 awayMessage={awayMessage}
                 setAwayMessage={setAwayMessage}
+                continueActiveConversations={continueActiveConversations}
+                setContinueActiveConversations={setContinueActiveConversations}
                 followUpHoursId={followUpHoursId}
                 setFollowUpHoursId={setFollowUpHoursId}
                 debounce={debounce}

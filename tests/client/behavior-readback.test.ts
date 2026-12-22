@@ -27,7 +27,11 @@ afterEach(() => {
 
 // What the save writes for an agent with no settings at all.
 const DEFAULTS: Record<string, unknown> = {
-  availability: { enabled: false, awayMessage: "" },
+  availability: {
+    enabled: false,
+    awayMessage: "",
+    continueActiveConversations: false,
+  },
   debounce: {
     enabled: true,
     windowSeconds: 15,
@@ -197,6 +201,21 @@ describe("the Behavior tab reads back everything it writes", () => {
       proactive: "4",
     });
     expect(saveButton()).toHaveProperty("disabled", true);
+  });
+
+  test("the availability switch loads its stored value and saves the toggle", async () => {
+    const stub = stubWithHours();
+    await renderEditor(stub, "behavior");
+    const toggle = screen.getByRole("switch", {
+      name: "Continue active conversations outside hours",
+    });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    await save(stub);
+    expect(lastSavedSettings(stub)?.availability).toMatchObject({
+      continueActiveConversations: false,
+    });
   });
 
   test("the post-save sync: the form takes what the server answered, every block", async () => {

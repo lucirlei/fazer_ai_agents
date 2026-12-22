@@ -2130,6 +2130,8 @@
     "contactFieldsHint": "Os campos próprios do contato no Chatwoot. O agente vê o valor atual de cada campo marcado e pode gravar o que o cliente informar nos campos marcados como editáveis.",
     "contactFieldVisible": "No contexto",
     "contactFieldWritable": "Agente pode alterar",
+    "continueActiveConversations": "Continuar conversas ativas fora do horário",
+    "continueActiveConversationsHint": "Permite que o agente continue respondendo a conversas que já havia iniciado antes do horário encerrar. Novas conversas permanecem silenciadas fora do horário.",
     "conversationNoteFormatActivity": "Mensagem de atividade (discreta, não notifica ninguém)",
     "conversationNoteFormatActivityContact": "Na versão atual do Chatwoot, a mensagem de atividade aparece como enviada pelo contato e, num follow-up, também atualiza a última atividade dele.",
     "conversationNoteFormatHelp": "A mensagem de atividade é uma linha cinza na linha do tempo que não notifica ninguém. A nota privada chama a atenção de quem atende a conversa. O cliente não vê nenhuma das duas.",

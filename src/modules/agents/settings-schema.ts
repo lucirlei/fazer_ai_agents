@@ -721,6 +721,12 @@ const limits = z.looseObject({
 
 const availability = z.looseObject({
   enabled: z.boolean().optional(),
+  continueActiveConversations: z
+    .boolean()
+    .optional()
+    .describe(
+      "answer conversations the agent already replied to while the schedule is closed; new conversations stay silenced",
+    ),
   awayMessage: z
     .string()
     .optional()
